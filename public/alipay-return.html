@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>支付宝支付结果确认</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231d1d1f'/%3E%3Cpath d='M11 25h18v6H11zM14 18h12v7H14z' fill='%23ffffff'/%3E%3Cpath d='M20 10v8' stroke='%23e8b7c3' stroke-width='2.6'/%3E%3Cellipse cx='20' cy='8' rx='2' ry='3.5' fill='%23f5c878'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/tokens.css">
+  <style>
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background:
+        radial-gradient(ellipse 60% 45% at 25% 15%, rgba(235, 174, 193, 0.22), transparent 70%),
+        radial-gradient(ellipse 55% 45% at 78% 85%, rgba(244, 206, 152, 0.20), transparent 70%),
+        var(--bg-page);
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    .return-card {
+      width: min(460px, 100%);
+      background: #ffffff;
+      border-radius: 26px;
+      padding: 36px 32px 32px;
+      box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.05);
+      text-align: center;
+    }
+    .state-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      margin: 0 auto 18px;
+      display: grid;
+      place-items: center;
+      font-size: 24px;
+      font-weight: 600;
+      background: var(--bg-subtle);
+      color: var(--ink-primary);
+    }
+    .state-icon.is-loading {
+      background: rgba(22, 119, 255, 0.08);
+      color: var(--brand-alipay);
+    }
+    .state-icon.is-success {
+      background: rgba(52, 199, 89, 0.14);
+      color: #1c8c3d;
+    }
+    .state-icon.is-warn {
+      background: rgba(255, 149, 0, 0.14);
+      color: #b86200;
+    }
+    .state-icon.is-neutral {
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+    }
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(22, 119, 255, 0.2);
+      border-top-color: var(--brand-alipay);
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h1 {
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin: 0 0 10px;
+      color: var(--ink-primary);
+    }
+    .desc {
+      font-size: 14.5px;
+      line-height: 1.65;
+      color: var(--ink-secondary);
+      margin: 0 0 22px;
+    }
+    .order-meta {
+      background: var(--bg-subtle);
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin: 0 0 22px;
+      text-align: left;
+      font-size: 13px;
+      display: grid;
+      gap: 8px;
+    }
+    .order-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .order-row span { color: var(--ink-muted); }
+    .order-row strong { color: var(--ink-primary); font-weight: 500; word-break: break-all; text-align: right; }
+    .actions {
+      display: grid;
+      gap: 10px;
+    }
+    .trust-note {
+      margin: 18px 0 0;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--ink-muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="return-card">
+    <div id="state-icon" class="state-icon is-neutral" aria-hidden="true">支</div>
+    <h1 id="state-title">支付结果确认</h1>
+    <p id="state-desc" class="desc">正在检查订单上下文…</p>
+
+    <div id="order-meta" class="order-meta" hidden>
+      <div class="order-row">
+        <span>商户订单号</span>
+        <strong id="meta-order-id" class="tabular">—</strong>
+      </div>
+      <div class="order-row" id="row-trade-no" hidden>
+        <span>支付宝交易号</span>
+        <strong id="meta-trade-no" class="tabular">—</strong>
+      </div>
+      <div class="order-row" id="row-amount" hidden>
+        <span>订单金额</span>
+        <strong id="meta-amount" class="tabular">—</strong>
+      </div>
+      <div class="order-row">
+        <span>服务端校验状态</span>
+        <strong id="meta-status">待查询</strong>
+      </div>
+    </div>
+
+    <div class="actions">
+      <a id="enter-studio-btn" class="btn btn-primary btn-lg btn-block" href="/studio" hidden>立即进入专属配置台 →</a>
+      <button type="button" id="requery-btn" class="btn btn-primary btn-lg btn-block" hidden>重新查询支付结果</button>
+      <a href="/" class="btn btn-outline btn-lg btn-block">返回主页</a>
+    </div>
+
+    <p class="trust-note">
+      前台同步回跳仅用于提示返回，实际付款结果均由服务端验签并通过支付宝交易查询或异步通知确认。
+    </p>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const TOKEN_KEY = 'birthday_studio_access_token';
+      const LAST_ORDER_KEY = 'birthday_studio_last_alipay_order';
+
+      const iconEl = document.getElementById('state-icon');
+      const titleEl = document.getElementById('state-title');
+      const descEl = document.getElementById('state-desc');
+      const metaEl = document.getElementById('order-meta');
+      const orderIdEl = document.getElementById('meta-order-id');
+      const tradeNoRow = document.getElementById('row-trade-no');
+      const tradeNoEl = document.getElementById('meta-trade-no');
+      const amountRow = document.getElementById('row-amount');
+      const amountEl = document.getElementById('meta-amount');
+      const statusEl = document.getElementById('meta-status');
+      const enterStudioBtn = document.getElementById('enter-studio-btn');
+      const requeryBtn = document.getElementById('requery-btn');
+
+      let activeOrderId = '';
+      let retryCount = 0;
+      let retryTimer = null;
+      let redirectTimer = null;
+
+      function setVisualState(kind, iconContent, title, desc) {
+        iconEl.className = 'state-icon is-' + kind;
+        iconEl.innerHTML = iconContent;
+        titleEl.textContent = title;
+        descEl.textContent = desc;
+      }
+
+      function renderMeta({ orderId, tradeNo, amount, statusText }) {
+        if (orderId) {
+          metaEl.hidden = false;
+          orderIdEl.textContent = orderId;
+        }
+        if (tradeNo) {
+          tradeNoRow.hidden = false;
+          tradeNoEl.textContent = tradeNo;
+        }
+        if (amount) {
+          amountRow.hidden = false;
+          amountEl.textContent = '¥' + Number(amount).toFixed(2);
+        }
+        if (statusText) {
+          statusEl.textContent = statusText;
+        }
+      }
+
+      function showPaid(data) {
+        clearTimeout(retryTimer);
+        clearInterval(redirectTimer);
+        localStorage.removeItem(LAST_ORDER_KEY);
+        requeryBtn.hidden = true;
+        renderMeta({
+          orderId: data.orderId,
+          tradeNo: data.tradeNo,
+          amount: data.amount,
+          statusText: '已确认付款（服务端校验通过）'
+        });
+
+        if (data.accessToken) {
+          localStorage.setItem(TOKEN_KEY, data.accessToken);
+          const studioUrl = data.studioUrl || `/studio?token=${encodeURIComponent(data.accessToken)}`;
+          enterStudioBtn.href = studioUrl;
+          enterStudioBtn.hidden = false;
+          let left = 3;
+          setVisualState(
+            'success',
+            '✓',
+            '支付已确认，通行证已解锁',
+            `服务端已完成支付宝交易核验，将在 ${left} 秒后自动进入专属配置台（也可立即点击下方按钮）。`
+          );
+          redirectTimer = setInterval(() => {
+            left -= 1;
+            if (left <= 0) {
+              clearInterval(redirectTimer);
+              window.location.href = studioUrl;
+            } else {
+              descEl.textContent = `服务端已完成支付宝交易核验，将在 ${left} 秒后自动进入专属配置台（也可立即点击下方按钮）。`;
+            }
+          }, 1000);
+        } else {
+          enterStudioBtn.hidden = true;
+          setVisualState(
+            'success',
+            '✓',
+            '支付已确认成功',
+            '付款已完成服务端验签放行。由于配置台绑定了原下单浏览器，请回到原下单浏览器打开主页，点击右上角「我的定制」进入配置台。'
+          );
+        }
+      }
+
+      function showPending(data) {
+        enterStudioBtn.hidden = true;
+        requeryBtn.hidden = false;
+        renderMeta({
+          orderId: data.orderId,
+          tradeNo: data.tradeNo,
+          amount: data.amount,
+          statusText: data.businessState === 'PENDING_PAYMENT' ? '等待买家付款 / 确认中' : '支付结果确认中'
+        });
+        setVisualState(
+          'loading',
+          '<span class="spinner"></span>',
+          '正在确认支付结果',
+          '若你刚刚在支付宝完成付款，状态同步可能需要几秒钟。系统正在自动向支付宝服务端复核订单。'
+        );
+
+        if (activeOrderId && retryCount < 6) {
+          retryCount += 1;
+          clearTimeout(retryTimer);
+          retryTimer = setTimeout(() => queryOrderStatus(activeOrderId), 2500);
+        } else {
+          setVisualState(
+            'warn',
+            '!',
+            '暂未查询到付款成功记录',
+            '如果你尚未完成付款，可返回主页继续支付；如果已扣款，请点击下方按钮重新查询订单状态。'
+          );
+        }
+      }
+
+      function showRefunded(data) {
+        clearTimeout(retryTimer);
+        clearInterval(redirectTimer);
+        localStorage.removeItem(LAST_ORDER_KEY);
+        enterStudioBtn.hidden = true;
+        requeryBtn.hidden = true;
+        renderMeta({
+          orderId: data.orderId,
+          tradeNo: data.tradeNo,
+          amount: data.amount,
+          statusText: '已全额退款（通行证已作废）'
+        });
+        setVisualState(
+          'warn',
+          '!',
+          '该笔订单已全额退款',
+          '该订单已完成全额退款，对应的定制通行证已失效。如需重新定制，请返回主页重新下单。'
+        );
+      }
+
+      function showClosed(data) {
+        clearTimeout(retryTimer);
+        enterStudioBtn.hidden = true;
+        requeryBtn.hidden = true;
+        renderMeta({
+          orderId: data.orderId,
+          tradeNo: data.tradeNo,
+          amount: data.amount,
+          statusText: '交易已关闭'
+        });
+        setVisualState(
+          'warn',
+          '×',
+          '该笔订单已关闭',
+          '这笔支付订单已关闭且无法继续付款，如需定制请返回主页重新下单。'
+        );
+      }
+
+      function showNeutral() {
+        clearTimeout(retryTimer);
+        metaEl.hidden = true;
+        enterStudioBtn.hidden = true;
+        requeryBtn.hidden = true;
+        setVisualState(
+          'neutral',
+          '支',
+          '支付宝支付结果页',
+          '当前链接未携带待确认的支付回跳参数。如需定制专属生日网站，请返回主页发起支付宝付款。'
+        );
+      }
+
+      async function queryOrderStatus(orderId) {
+        try {
+          const res = await fetch(`/api/alipay/orders/${encodeURIComponent(orderId)}/query`);
+          const data = await res.json();
+          if (!res.ok) {
+            setVisualState('warn', '!', '无法查询该订单', data.error || '订单不存在或不属于当前浏览器会话。');
+            requeryBtn.hidden = true;
+            return;
+          }
+          if (data.status === 'refunded' || data.businessState === 'REFUNDED') {
+            showRefunded(data);
+          } else if (data.status === 'paid' || data.status === 'partial_refunded' || data.entitlementActive || data.businessState === 'PAID') {
+            showPaid(data);
+          } else if (data.businessState === 'CLOSED' || data.status === 'closed') {
+            showClosed(data);
+          } else {
+            showPending(data);
+          }
+        } catch {
+          setVisualState('warn', '!', '查询请求暂时异常', '请稍后点击下方按钮重新向服务端查询订单状态。');
+          requeryBtn.hidden = false;
+        }
+      }
+
+      async function verifyReturn() {
+        const searchParams = new URLSearchParams(window.location.search);
+        const queryObj = {};
+        for (const [k, v] of searchParams.entries()) {
+          queryObj[k] = v;
+        }
+
+        // 无支付结果参数时展示安全的中性状态，绝不绕过验签或订单归属校验
+        if (Object.keys(queryObj).length === 0) {
+          showNeutral();
+          return;
+        }
+
+        if (!queryObj.out_trade_no) {
+          setVisualState(
+            'warn',
+            '!',
+            '未识别到有效订单参数',
+            '当前同步回跳参数不完整，无法确认订单归属。请返回主页重新查看或发起支付。'
+          );
+          return;
+        }
+
+        setVisualState(
+          'loading',
+          '<span class="spinner"></span>',
+          '正在确认支付结果',
+          '已收到支付宝同步回跳，正在进行服务端验签与交易状态核验，请稍候…'
+        );
+
+        try {
+          const res = await fetch('/api/alipay/return/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ params: queryObj })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            setVisualState(
+              'warn',
+              '!',
+              '未能核验此次支付回跳',
+              data.error || '同步回跳验签或订单归属校验未通过，请通过原购买浏览器查询订单状态。'
+            );
+            return;
+          }
+
+          activeOrderId = data.orderId || '';
+          if (data.status === 'refunded' || data.businessState === 'REFUNDED') {
+            showRefunded(data);
+          } else if (data.status === 'paid' || data.status === 'partial_refunded' || data.entitlementActive || data.businessState === 'PAID') {
+            showPaid(data);
+          } else if (data.businessState === 'CLOSED' || data.status === 'closed') {
+            showClosed(data);
+          } else {
+            showPending(data);
+          }
+        } catch {
+          setVisualState('warn', '!', '服务端连接异常', '暂时无法确认支付结果，请稍后刷新页面或返回主页重试。');
+        }
+      }
+
+      requeryBtn.addEventListener('click', () => {
+        if (!activeOrderId) return;
+        retryCount = 0;
+        setVisualState('loading', '<span class="spinner"></span>', '正在重新查询订单', '正在向支付宝服务端核对最新交易状态…');
+        queryOrderStatus(activeOrderId);
+      });
+
+      verifyReturn();
+    })();
+  </script>
+</body>
+</html>

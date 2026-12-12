@@ -1,0 +1,169 @@
+/* Shared 16:9 interactive scrapbook frame & overlay controls */
+.frame {
+  position: absolute;
+  inset: 0;
+  background: #efe7da;
+  overflow: hidden;
+  --hand: "Long Cang", "Kaiti SC", "STKaiti", "KaiTi", cursive;
+  --ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+}
+.frame iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  z-index: 2;
+  transition: opacity .35s;
+}
+.frame .peek {
+  position: absolute;
+  z-index: 12;
+  right: 3%;
+  bottom: 5%;
+  border: 0;
+  padding: .4em .95em .45em;
+  font: 400 clamp(13px, 2.4cqw, 26px)/1.1 var(--hand);
+  color: #4a3626;
+  background: rgba(255, 250, 242, .94);
+  border-radius: .25em;
+  box-shadow: 0 3px 10px rgba(60, 35, 10, .2);
+  transform: rotate(-2deg);
+  display: none;
+  cursor: pointer;
+}
+.frame .peek.on {
+  display: block;
+}
+.frame .peek b {
+  font-weight: 400;
+  color: #c8322a;
+  margin-left: .25em;
+}
+.frame .wsp {
+  position: absolute;
+  z-index: 13;
+  right: 3%;
+  top: 9%;
+  margin: 0;
+  max-width: 40%;
+  padding: .4em .85em;
+  border-radius: .45em;
+  background: rgba(255, 252, 246, .6);
+  color: #5b4636;
+  font: 400 clamp(10px, 1.75cqw, 21px)/1.45 var(--ui);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .5s;
+}
+.frame .wsp.on {
+  opacity: 1;
+}
+.frame .wsp.bl {
+  left: 3%;
+  right: auto;
+  top: auto;
+  bottom: 6%;
+}
+.frame .ghint {
+  position: absolute;
+  z-index: 15;
+  left: 0;
+  right: 0;
+  bottom: 6%;
+  margin: 0;
+  text-align: center;
+  font: 400 clamp(11px, 2.3cqw, 26px)/1.2 var(--hand);
+  color: #4a3f36;
+  pointer-events: none;
+  display: none;
+}
+.frame .ghint.on {
+  display: block;
+}
+.frame .gcatch {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  display: none;
+  cursor: pointer;
+}
+.frame .gcatch.on {
+  display: block;
+}
+.frame .ttl2 {
+  position: absolute;
+  z-index: 9;
+  left: 3%;
+  top: 4.5%;
+  margin: 0;
+  font: 400 clamp(13px, 2.9cqw, 36px)/1.2 var(--hand);
+  color: #2a2622;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .5s;
+  text-shadow: 0 0 8px rgba(255, 250, 242, .95), 0 0 2px rgba(255, 250, 242, .95);
+}
+.frame .ttl2.on {
+  opacity: 1;
+}
+.frame .endc {
+  position: absolute;
+  z-index: 14;
+  right: 4.5%;
+  bottom: 3.5%;
+  width: min(37%, 460px);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(18px) rotate(-3deg);
+  transition: opacity .6s, transform .7s;
+}
+.frame .endc.on {
+  opacity: 1;
+  transform: rotate(-3deg);
+}
+.frame .endc .cardp {
+  position: relative;
+  padding: 1.4em 1.5em 1.2em;
+  min-height: 7.2em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fffaf0 repeating-linear-gradient(transparent 0 1.55em, rgba(150, 120, 90, .16) 1.55em calc(1.55em + 1px));
+  box-shadow: 0 10px 24px rgba(60, 35, 15, .22);
+  color: #3e2a1a;
+  font-size: clamp(9px, 1.55cqw, 20px);
+}
+.frame .endc .cardp::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -.7em;
+  width: 5.5em;
+  height: 1.5em;
+  transform: translateX(-50%) rotate(2deg);
+  background: rgba(244, 186, 120, .72);
+}
+.frame .endc p {
+  margin: 0;
+  font-family: var(--hand);
+  line-height: 1.45;
+  word-break: break-word;
+  white-space: pre-wrap;
+  text-align: center;
+  color: #c8322a;
+}
+.frame .loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #7d6a55;
+  font-size: 13px;
+  z-index: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .frame iframe, .frame .wsp, .frame .ttl2, .frame .endc {
+    transition: none;
+  }
+}

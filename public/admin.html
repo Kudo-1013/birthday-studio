@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f5f7">
+  <title>商家经营台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231d1d1f'/%3E%3Cpath d='M11 25h18v6H11zM14 18h12v7H14z' fill='%23ffffff'/%3E%3Cpath d='M20 10v8' stroke='%23e8b7c3' stroke-width='2.6'/%3E%3Cellipse cx='20' cy='8' rx='2' ry='3.5' fill='%23f5c878'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/admin.js" defer></script>
+</head>
+<body>
+  <!-- ADMIN LOGIN / FIRST-RUN SETUP -->
+  <section id="login-view" class="login-view">
+    <div class="login-card">
+      <h1 id="login-heading">商家经营与收款管理台</h1>
+      <p class="login-sub" id="login-sub">管理支付宝在线收款状态、微信收款码、定制售价、顾客订单、兑换码与已发布网站。</p>
+      <form id="admin-login-form">
+        <label class="field" id="setup-token-field" hidden>
+          <span>一次性安装口令（见服务端启动终端或 .env）</span>
+          <input type="password" id="admin-setup-token" placeholder="粘贴终端打印的 setup_... 或 ADMIN_SETUP_TOKEN" autocomplete="off">
+        </label>
+        <label class="field">
+          <span id="login-pwd-label">管理员密码</span>
+          <input type="password" id="admin-password" placeholder="请输入管理员密码" autocomplete="current-password" required>
+        </label>
+        <label class="field" id="setup-confirm-field" hidden>
+          <span>再次确认独立强密码（至少 8 位）</span>
+          <input type="password" id="admin-password-confirm" placeholder="再次输入新密码" autocomplete="new-password">
+        </label>
+        <button type="submit" class="btn btn-primary btn-lg btn-block" id="login-btn">登录经营台</button>
+        <p id="login-error" class="err-msg" role="status" aria-live="polite"></p>
+      </form>
+      <p class="login-hint" id="login-hint">登录后可在设置中修改管理员密码 · <a href="/">返回宣传主页</a></p>
+    </div>
+  </section>
+
+  <!-- ADMIN DASHBOARD -->
+  <div id="admin-app" class="admin-app" hidden>
+    <header class="admin-header">
+      <div class="ah-inner">
+        <div class="ah-left">
+          <a href="/" class="ah-home">← 返回主页</a>
+          <span class="ah-sep" aria-hidden="true">/</span>
+          <strong>商家经营台</strong>
+        </div>
+        <div class="ah-right">
+          <span class="sync-note">每 5 秒自动核查新订单</span>
+          <button type="button" class="btn btn-outline btn-sm" id="refresh-btn">刷新</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="logout-btn">退出</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="admin-main">
+      <div id="admin-security-banner" class="security-banner" hidden></div>
+      <!-- UNIFIED HAIRLINE KPI SUMMARY BAR -->
+      <section class="kpi-strip" aria-label="核心经营数据">
+        <div class="kpi-cell">
+          <span class="kpi-label">累计确认收款（生产净额）</span>
+          <strong class="kpi-val tabular" id="m-revenue">¥0.00</strong>
+        </div>
+        <div class="kpi-cell kpi-alert" id="kpi-pending-card">
+          <span class="kpi-label">待人工核验（已提交凭证）</span>
+          <strong class="kpi-val tabular" id="m-pending">0</strong>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">已发布专属网址</span>
+          <strong class="kpi-val tabular" id="m-sites">0</strong>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">可用兑换码库存</span>
+          <strong class="kpi-val tabular" id="m-codes">0</strong>
+        </div>
+      </section>
+
+      <!-- CLEAN SEGMENTED TAB NAVIGATION -->
+      <nav class="admin-tabs" role="tablist">
+        <button type="button" class="a-tab is-active" data-tab="payment" role="tab" aria-selected="true">收款方式与定价</button>
+        <button type="button" class="a-tab" data-tab="orders" role="tab" aria-selected="false">顾客订单管理 <span class="tab-badge tabular" id="orders-badge" hidden>0</span></button>
+        <button type="button" class="a-tab" data-tab="codes" role="tab" aria-selected="false">兑换码 / 卡密</button>
+        <button type="button" class="a-tab" data-tab="sites" role="tab" aria-selected="false">已发布专属网址</button>
+      </nav>
+
+      <!-- TAB 1: PAYMENT CHANNELS & SETTINGS -->
+      <section class="a-panel is-active" data-panel="payment">
+        <div class="qr-bind-grid">
+          <!-- ALIPAY CARD: AUTOMATIC ONLINE STATUS (OR FALLBACK QR) -->
+          <div class="surface qr-bind-card card-alipay">
+            <div class="card-head">
+              <div>
+                <span class="brand-tag tag-alipay">支付宝 · 优先推荐通道</span>
+                <h2 id="alipay-card-title">支付宝在线支付（Vibe Pay）</h2>
+              </div>
+              <span class="status-pill st-paid" id="alipay-status-pill">自动验签放行</span>
+            </div>
+
+            <div id="alipay-online-status-box" class="alipay-status-box">
+              <div class="asb-row">
+                <span>运行环境</span>
+                <strong id="alipay-env-label">检测中…</strong>
+              </div>
+              <div class="asb-row">
+                <span>应用 AppID</span>
+                <strong class="tabular" id="alipay-appid-label">—</strong>
+              </div>
+              <div class="asb-row">
+                <span>同步回跳页</span>
+                <code id="alipay-return-url">—</code>
+              </div>
+              <div class="asb-row">
+                <span>自动确认机制</span>
+                <strong id="alipay-notify-label">—</strong>
+              </div>
+              <p class="asb-note">
+                顾客通过支付宝付款后，系统会自动向支付宝验签与查单并直接放行进入配置台，<strong>无需你手动审核</strong>；如需退款可在「顾客订单管理」一键操作。
+              </p>
+              <div id="alipay-readiness-warn" class="asb-warn" hidden></div>
+            </div>
+
+            <div id="alipay-manual-qr-box" hidden>
+              <div class="qr-preview-box">
+                <img id="preview-alipay-qr" alt="支付宝收款码预览" hidden>
+                <div id="empty-alipay-qr" class="qr-empty">
+                  <strong>支付宝在线通道未启用</strong>
+                  <span>可在 .env 中配置生产密钥启用自动放行，或上传个人收款码兜底</span>
+                </div>
+              </div>
+              <div class="card-head" style="margin-bottom:10px">
+                <span style="font-size:12px;color:var(--ink-muted)">备用个人支付宝收款码</span>
+                <label class="btn btn-outline btn-xs upload-btn">
+                  <span>上传 / 更换</span>
+                  <input type="file" id="upload-alipay-qr" accept="image/*" hidden>
+                </label>
+              </div>
+              <label class="field">
+                <span>支付宝核对提示文案</span>
+                <input type="text" id="set-alipay-hint" placeholder="例如：支付宝付款请备注 6 位订单口令">
+              </label>
+            </div>
+          </div>
+
+          <!-- WECHAT PERSONAL QR CARD -->
+          <div class="surface qr-bind-card card-wechat">
+            <div class="card-head">
+              <div>
+                <span class="brand-tag tag-wechat">微信支付 · 人工放行通道</span>
+                <h2>绑定个人微信收款码</h2>
+              </div>
+              <label class="btn btn-outline btn-sm upload-btn">
+                <span>上传 / 更换</span>
+                <input type="file" id="upload-wechat-qr" accept="image/*" hidden>
+              </label>
+            </div>
+            <div class="qr-preview-box">
+              <img id="preview-wechat-qr" alt="微信收款码预览" hidden>
+              <div id="empty-wechat-qr" class="qr-empty">
+                <strong>尚未上传微信收款码</strong>
+                <span>打开微信 → 收付款 → 二维码收款 → 保存后上传此处</span>
+              </div>
+            </div>
+            <label class="field">
+              <span>微信核对提示文案（展示给顾客）</span>
+              <input type="text" id="set-wechat-hint" placeholder="例如：打开微信扫一扫付款，转账时请备注上方 6 位口令">
+            </label>
+          </div>
+        </div>
+
+        <form id="settings-form" class="surface settings-card">
+          <h2>售价、收款方与管理员安全</h2>
+          <p class="card-sub">保存后宣传主页的价格、文案与微信收款方显示名将立即生效。</p>
+
+          <div class="form-grid">
+            <label class="field">
+              <span>奶油手账派对售价（元，默认 29.9）</span>
+              <input type="number" id="set-price" step="0.01" min="0.01" max="9999" required>
+            </label>
+            <label class="field">
+              <span>给你的一封信售价（元，默认 59.9）</span>
+              <input type="number" id="set-letter-price" step="0.01" min="0.01" max="9999" required>
+            </label>
+            <label class="field">
+              <span>微信收款方显示名</span>
+              <input type="text" id="set-merchant-name" maxlength="60" placeholder="例如：Kudo(**成)">
+            </label>
+            <label class="field">
+              <span>主页首屏介绍文案</span>
+              <input type="text" id="set-tagline" maxlength="140">
+            </label>
+            <label class="field">
+              <span>修改管理员密码（留空不改，至少 8 位）</span>
+              <input type="password" id="set-new-password" placeholder="至少 8 位独立强密码" autocomplete="new-password">
+            </label>
+          </div>
+
+          <details class="advanced-box">
+            <summary>开发调试选项（正式对外收款请勿开启）</summary>
+            <p class="adv-note">仅用于在本地快速跳过微信个人码人工审核流程；对外收款期间必须保持关闭。</p>
+            <label class="toggle-box switch-control" style="margin-bottom:0;background:#ffffff">
+              <input type="checkbox" id="set-sandbox-mode">
+              <span>
+                <strong>开启微信通道本地模拟付款开关</strong>
+                <small>开启后微信收款码下方会出现「模拟付款成功」按钮（不影响支付宝官方在线收款）。</small>
+              </span>
+            </label>
+          </details>
+
+          <div class="form-footer">
+            <button type="submit" class="btn btn-primary" id="save-settings-btn">保存全部设置</button>
+            <span id="settings-status" class="ok-msg" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+
+      <!-- TAB 2: ORDERS -->
+      <section class="a-panel" data-panel="orders">
+        <div class="surface">
+          <div class="orders-head">
+            <div>
+              <h2>顾客付款订单管理</h2>
+              <p class="card-sub">支付宝在线支付（Vibe Pay）付款后由系统自动验签并秒级放行解锁配置台，无需人工审核；仅微信个人收款码订单需要在此核对 6 位备注码后点击「确认收款并放行」。</p>
+            </div>
+            <div class="order-filters" id="order-filters" role="group" aria-label="按订单状态筛选">
+              <button type="button" class="of-btn is-active" data-filter="all">全部</button>
+              <button type="button" class="of-btn" data-filter="waiting">待人工核验</button>
+              <button type="button" class="of-btn" data-filter="paid">已放行</button>
+              <button type="button" class="of-btn" data-filter="unpaid">未付款 / 已关闭</button>
+              <button type="button" class="of-btn" data-filter="archived">已归档</button>
+            </div>
+          </div>
+          <div id="orders-list" class="orders-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: REDEEM CODES -->
+      <section class="a-panel" data-panel="codes">
+        <div class="surface">
+          <h2>批量生成兑换码 / 卡密</h2>
+          <p class="card-sub">适合在闲鱼、小红书或微信私域收款后发给顾客，凭码直接解锁专属配置台。</p>
+          <form id="generate-codes-form" class="gen-form">
+            <label class="field">
+              <span>适用风格款式</span>
+              <select id="gen-template">
+                <option value="letter">给你的一封信 · ¥59.9 (B-开头)</option>
+                <option value="party">奶油手账派对 · ¥29.9 (A-开头)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>生成数量（1~50）</span>
+              <input type="number" id="gen-count" value="5" min="1" max="50">
+            </label>
+            <label class="field">
+              <span>批次备注</span>
+              <input type="text" id="gen-note" placeholder="例如：闲鱼发货第 1 批" maxlength="80">
+            </label>
+            <button type="submit" class="btn btn-primary">生成兑换码</button>
+          </form>
+
+          <div id="newly-generated-box" class="new-codes-box" hidden>
+            <div class="nc-head">
+              <strong>本次新生成的兑换码</strong>
+              <button type="button" class="btn btn-outline btn-xs" id="copy-new-codes">复制全部</button>
+            </div>
+            <textarea id="new-codes-text" rows="3" readonly></textarea>
+          </div>
+
+          <div id="codes-table-wrap" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: PUBLISHED SITES -->
+      <section class="a-panel" data-panel="sites">
+        <div class="surface">
+          <h2>已发布的专属生日网址</h2>
+          <p class="card-sub">查看所有已发布的顾客页面与访问浏览量（每份定制发布后已自动锁定，不可再次修改）。</p>
+          <div id="sites-table-wrap" class="table-wrap"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

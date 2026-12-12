@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>给你的一封信</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231d1d1f'/%3E%3Cpath d='M11 25h18v6H11zM14 18h12v7H14z' fill='%23ffffff'/%3E%3Cpath d='M20 10v8' stroke='%23e8b7c3' stroke-width='2.6'/%3E%3Cellipse cx='20' cy='8' rx='2' ry='3.5' fill='%23f5c878'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/assets/fonts/lc.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/shared/letter-frame.css">
+  <link rel="stylesheet" href="/letter-player.css">
+  <script src="/shared/letter-config.js" defer></script>
+  <script src="/shared/letter-player.js" defer></script>
+</head>
+<body>
+  <main class="theater" id="theater">
+    <div class="stage-box" id="stage-box"></div>
+  </main>
+
+  <button type="button" class="hud-bgm" id="bgm-toggle" hidden>音乐：开</button>
+  <nav class="demo-dock" id="demo-dock" aria-label="示例关卡切换" hidden></nav>
+
+  <section class="error-screen" id="error-screen" hidden>
+    <div class="error-card">
+      <h1 id="error-title">这封生日信还未寄出</h1>
+      <p id="error-desc">这个专属生日链接不存在，或者已下架停止访问。</p>
+      <a href="/">返回宣传主页</a>
+    </div>
+  </section>
+
+  <audio id="bgm" src="/bgm_head.mp3" preload="none"></audio>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', async function () {
+      'use strict';
+
+      const LC = window.LetterConfig;
+      const LP = window.LetterPlayer;
+      const params = new URLSearchParams(window.location.search);
+      const isEmbedPreview = params.get('preview') === '1';
+
+      if (isEmbedPreview) {
+        document.documentElement.classList.add('is-embed');
+      }
+
+      const path = window.location.pathname.replace(/\/+$/, '');
+      const match = path.match(/^\/p\/([^/]+)$/);
+      const isDemo = !match;
+      const slug = match ? decodeURIComponent(match[1]) : 'demo-letter';
+
+      let activeConfig = LC.DEFAULT_LETTER_CONFIG;
+      let activeList = [];
+
+      LP.setupAudioBoostAndUnlock();
+      const bgmEl = document.getElementById('bgm');
+      const bgmCtrl = LP.createBgmController(bgmEl, {
+        initialEnabled: !isEmbedPreview,
+        getBgmConfig: () => activeConfig.bgm
+      });
+      const bgmBtn = document.getElementById('bgm-toggle');
+
+      function updateBgmBtn() {
+        const on = bgmCtrl.isEnabled();
+        bgmBtn.textContent = on ? '音乐：开' : '音乐：关';
+        bgmBtn.setAttribute('aria-pressed', String(on));
+      }
+      bgmBtn.hidden = false;
+      updateBgmBtn();
+      bgmBtn.addEventListener('click', () => {
+        bgmCtrl.setEnabled(!bgmCtrl.isEnabled());
+        updateBgmBtn();
+      });
+
+      function fitStage() {
+        if (isEmbedPreview) return;
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        const box = document.getElementById('stage-box');
+        const rot = H > W;
+        const w = rot ? Math.min(H, (W * 16) / 9) : Math.min(W, (H * 16) / 9);
+        const hh = (w * 9) / 16;
+        box.style.width = w + 'px';
+        box.style.height = hh + 'px';
+        box.style.transform = 'translate(-50%,-50%)' + (rot ? ' rotate(90deg)' : '');
+      }
+      fitStage();
+      window.addEventListener('resize', fitStage);
+
+      function showError(title, desc) {
+        document.getElementById('error-title').textContent = title;
+        document.getElementById('error-desc').textContent = desc;
+        document.getElementById('error-screen').hidden = false;
+        bgmBtn.hidden = true;
+      }
+
+      try {
+        const res = await fetch('/api/sites/' + encodeURIComponent(slug));
+        const data = await res.json();
+        if (!res.ok) {
+          showError(
+            data.retired ? '该专属生日页面已下架' : '这封生日信还未寄出',
+            data.error || '这个专属生日链接不存在，或者还没有正式发布。'
+          );
+          return;
+        }
+        activeConfig = LC.normalizeLetterConfig(data.config);
+        bgmCtrl.syncConfig({ autoPlayIfPlaying: false });
+        if (!isDemo) {
+          const who = activeConfig.bp && activeConfig.bp.a ? activeConfig.bp.a : '';
+          document.title = who ? `给 ${who} 的一封生日信` : '给你的一封信';
+        } else {
+          document.title = '给你的一封信 · 完整互动示例';
+        }
+      } catch {
+        if (!isDemo) {
+          showError('加载失败', '网络连接异常，请刷新页面重试。');
+          return;
+        }
+      }
+
+      activeList = LC.SEGS.filter(s => !s.opt || (activeConfig.on && activeConfig.on[s.id] !== false));
+      if (!activeList.length) activeList = [LC.SEGS[0]];
+
+      const dockEl = document.getElementById('demo-dock');
+      function renderDemoDock(currentSegId) {
+        if (!isDemo || isEmbedPreview) {
+          dockEl.hidden = true;
+          return;
+        }
+        dockEl.hidden = false;
+        dockEl.innerHTML = '';
+        activeList.forEach((seg, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = (idx + 1) + ' ' + seg.name.split(' · ')[0];
+          if (seg.id === currentSegId) btn.classList.add('is-active');
+          btn.addEventListener('click', () => {
+            bgmCtrl.tryStart();
+            player.jumpToSegId(seg.id);
+          });
+          dockEl.appendChild(btn);
+        });
+      }
+
+      const player = new LP.Player(document.getElementById('stage-box'), {
+        getState: () => activeConfig,
+        onHookWindow: w => bgmCtrl.hookWindow(w),
+        onStepChange: seg => renderDemoDock(seg.id)
+      });
+
+      if (!isEmbedPreview) {
+        ['pointerup', 'touchend', 'click'].forEach(ev => {
+          window.addEventListener(ev, () => {
+            LP.acUnlock();
+            bgmCtrl.tryStart();
+          }, { passive: true });
+        });
+      }
+
+      const initSeg = params.get('seg');
+      const startIdx = initSeg ? Math.max(0, activeList.findIndex(s => s.id === initSeg)) : 0;
+      player.play(activeList, startIdx);
+
+      window.addEventListener('message', e => {
+        if (e.origin !== window.location.origin || !e.data) return;
+        if (e.data.type === 'LETTER_JUMP_TO' && typeof e.data.segId === 'string') {
+          player.jumpToSegId(e.data.segId);
+        }
+      });
+    });
+  </script>
+</body>
+</html>

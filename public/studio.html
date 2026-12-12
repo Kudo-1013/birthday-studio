@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#faf5ed">
+  <title>生日网站配置台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23924457'/%3E%3Cpath d='M10 25h20v7H10zM14 18h12v7H14z' fill='%23fffcf7'/%3E%3Cpath d='M20 9v9' stroke='%23e8c49a' stroke-width='2.6'/%3E%3Cellipse cx='20' cy='7' rx='2' ry='3.8' fill='%23f2c97d'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/shared/default-config.js" defer></script>
+  <script src="/studio.js" defer></script>
+</head>
+<body>
+  <!-- PAYWALL GATE -->
+  <section id="gate-screen" class="gate-screen" hidden>
+    <div class="gate-card">
+      <div class="gate-lock-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>
+      </div>
+      <h1>请先完成付款，解锁专属配置台</h1>
+      <p class="gate-desc" id="gate-desc">
+        在主页完成付款（推荐优先使用支付宝，自动秒速解锁），或输入商家发放的兑换码即可进入配置台定制内容。草稿与素材自动保存在云端，换电脑或手机浏览器输入同一兑换码 / 接力码即可同步进度继续修改；正式发布共有 2 次机会。
+      </p>
+
+      <div class="gate-actions">
+        <a href="/?checkout=pay" class="btn btn-primary btn-lg btn-block">前往主页付款解锁 →</a>
+        <a href="/demo" target="_blank" rel="noopener" class="btn btn-outline btn-block">先体验完整示例 ↗</a>
+      </div>
+
+      <div class="gate-divider"><span>已有兑换码或付款通行证</span></div>
+
+      <form id="gate-redeem-form" class="gate-form">
+        <input type="text" id="gate-code-input" placeholder="输入兑换码 / 接力码（如 A-XXXXXX）" autocomplete="off" required>
+        <button type="submit" class="btn btn-dark" id="gate-unlock-btn">解锁进入</button>
+      </form>
+      <p id="gate-error" class="gate-error" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- PUBLISHED & LOCKED DELIVERY SCREEN (shown after all 2 publishes are used) -->
+  <section id="published-screen" class="gate-screen" hidden>
+    <div class="published-card">
+      <div class="pub-check" id="published-check-icon" aria-hidden="true">✓</div>
+      <h1 id="published-title">专属生日网站已正式发布</h1>
+      <p class="gate-desc" id="published-desc">本次定制的 2 次正式发布机会已全部使用，内容已锁定保护，无法再次修改。你可以随时在此复制网址或下载二维码。</p>
+
+      <div id="locked-takedown-box" class="locked-meta-note" hidden style="justify-content:center;padding:18px;border-radius:14px;background:var(--bg-subtle);margin:18px 0">
+        <span>原专属后缀：<strong class="tabular" id="locked-takedown-slug">—</strong></span>
+        <span>·</span>
+        <span>下架时间：<strong class="tabular" id="locked-takedown-time">—</strong></span>
+        <span>·</span>
+        <span>状态：<strong>已下架并永久停用</strong></span>
+      </div>
+
+      <div class="pm-delivery-grid pub-grid" id="locked-delivery-grid">
+        <div class="pm-qr-box">
+          <img id="locked-qr-img" alt="专属生日网址二维码">
+          <a id="locked-download-qr" class="btn btn-outline btn-xs btn-block" download="专属生日网站二维码.png">下载二维码图片</a>
+        </div>
+        <div class="pm-links-box">
+          <div class="link-card">
+            <span class="lc-label">发给寿星的专属网址（纯净无推广）</span>
+            <input type="text" id="locked-full-url" readonly>
+            <div class="lc-btns">
+              <button type="button" class="btn btn-primary btn-sm" id="locked-copy-url">复制专属网址</button>
+              <a id="locked-visit-url" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm">打开专属网站 ↗</a>
+            </div>
+          </div>
+          <div class="locked-meta-note">
+            <span>发布时间：<strong class="tabular" id="locked-pub-time">—</strong></span>
+            <span>·</span>
+            <span>状态：<strong>已锁定（2 次发布机会已用完）</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pub-footer-action">
+        <a href="/" class="btn btn-ghost btn-sm">← 返回主页定制新一份</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN 3-PANE STUDIO WORKBENCH -->
+  <div id="studio-app" class="studio-app" hidden>
+    <header class="studio-header">
+      <div class="sh-left">
+        <a href="/" class="sh-back" title="返回宣传主页">← 返回主页</a>
+        <span class="sh-sep" aria-hidden="true">/</span>
+        <strong class="sh-title">生日网站配置台</strong>
+        <span class="save-badge" id="save-status">草稿已同步</span>
+        <button type="button" class="btn btn-outline btn-xs" id="reload-draft-btn" hidden>刷新同步最新草稿</button>
+        <span class="rule-badge" id="publish-rule-badge">云端同步 · 剩余 2 次发布机会</span>
+        <button type="button" class="btn btn-outline btn-xs" id="copy-recovery-code-btn" title="换电脑或手机浏览器时，在解锁页输入此接力码即可同步云端草稿继续修改" hidden>接力码：<span class="tabular" id="recovery-code-text"></span></button>
+      </div>
+      <div class="sh-right">
+        <a id="open-published-btn" class="btn btn-outline btn-sm" href="#" target="_blank" rel="noopener" hidden>查看已发布网址 ↗</a>
+        <button type="button" class="btn btn-ghost btn-sm" id="reset-default-btn">重置示例</button>
+        <button type="button" class="btn btn-primary btn-sm" id="open-publish-btn">发布专属网址</button>
+      </div>
+    </header>
+
+    <div class="studio-workspace">
+      <!-- PANE 1: VERTICAL CHAPTER RAIL -->
+      <nav class="chapter-rail" id="module-tabs" role="tablist" aria-label="配置模块">
+        <div class="rail-section-label">礼书结构</div>
+        <button type="button" class="m-tab is-active" data-tab="welcome" data-scroll="welcome" role="tab" aria-selected="true"><span class="m-num tabular">00</span>开场与主题</button>
+        <button type="button" class="m-tab" data-tab="bgm" data-scroll="welcome" role="tab" aria-selected="false"><span class="m-num">♪</span>背景音乐 BGM</button>
+        <div class="rail-divider" aria-hidden="true"></div>
+        <button type="button" class="m-tab" data-tab="cake" data-scroll="cake" role="tab" aria-selected="false"><span class="m-num tabular">01</span>许愿蛋糕</button>
+        <button type="button" class="m-tab" data-tab="balloons" data-scroll="balloons" role="tab" aria-selected="false"><span class="m-num tabular">02</span>气球祝福</button>
+        <button type="button" class="m-tab" data-tab="memories" data-scroll="memories" role="tab" aria-selected="false"><span class="m-num tabular">03</span>胶卷照片</button>
+        <button type="button" class="m-tab" data-tab="gifts" data-scroll="gifts" role="tab" aria-selected="false"><span class="m-num tabular">04</span>礼盒取件码</button>
+        <button type="button" class="m-tab" data-tab="letter" data-scroll="letter" role="tab" aria-selected="false"><span class="m-num tabular">05</span>专属来信</button>
+        <button type="button" class="m-tab" data-tab="finale" data-scroll="finale" role="tab" aria-selected="false"><span class="m-num tabular">06</span>烟花与贺卡</button>
+      </nav>
+
+      <!-- PANE 2: INSPECTOR FORM -->
+      <aside class="inspector-column">
+        <div class="editor-scroll" id="editor-scroll">
+          <!-- PANEL 00: WELCOME & THEME -->
+          <section class="editor-panel is-active" data-panel="welcome">
+            <div class="panel-head">
+              <h2>开场与手账纸色</h2>
+              <p>选择整体配色基调，设定寿星打开网址第一眼看到的内容。</p>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">手账纸色方案</label>
+              <div class="theme-grid" id="theme-grid"></div>
+            </div>
+
+            <div class="field-row">
+              <label class="field">
+                <span>寿星称呼（留空由访客自填）</span>
+                <input type="text" data-bind="recipient" maxlength="20" placeholder="例如：小满">
+              </label>
+              <label class="field">
+                <span>你的署名（信件落款）</span>
+                <input type="text" data-bind="sender" maxlength="40" placeholder="例如：[你的署名]">
+              </label>
+            </div>
+
+            <label class="toggle-row switch-control">
+              <input type="checkbox" data-bind-bool="lockRecipient">
+              <span>
+                <strong>直接锁定寿星称呼开场</strong>
+                <small>填写寿星称呼后隐藏输入框，直接展示「致 TA」与进入按钮。</small>
+              </span>
+            </label>
+
+            <label class="field">
+              <span>开场主大标题</span>
+              <input type="text" data-bind="welcomeTitle" maxlength="40" placeholder="Happy Birthday">
+            </label>
+
+            <div class="field-row">
+              <label class="field">
+                <span>输入框提示语</span>
+                <input type="text" data-bind="namePlaceholder" maxlength="30" placeholder="请输入姓名">
+              </label>
+              <label class="field">
+                <span>开场按钮文案</span>
+                <input type="text" data-bind="startButtonText" maxlength="24" placeholder="开始派对">
+              </label>
+            </div>
+
+            <label class="field">
+              <span>浏览器标签页标题</span>
+              <input type="text" data-bind="pageTitle" maxlength="60" placeholder="生日派对 · 专属定制页">
+            </label>
+          </section>
+
+          <!-- PANEL BGM -->
+          <section class="editor-panel" data-panel="bgm">
+            <div class="panel-head">
+              <h2>背景音乐 BGM</h2>
+              <p>默认使用原版内置轻柔旋律，也可上传你们的专属歌曲或粘贴在线音频链接。</p>
+            </div>
+
+            <div class="bgm-modes">
+              <label class="radio-card">
+                <input type="radio" name="musicMode" value="chime">
+                <span>
+                  <strong>原版内置轻柔旋律（推荐默认）</strong>
+                  <small>零外部文件加载，任何手机与网络都能稳定响起</small>
+                </span>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="musicMode" value="custom">
+                <span>
+                  <strong>自定义专属音乐</strong>
+                  <small>上传本地 MP3 / M4A / WAV（≤10MB），或填写在线音频链接</small>
+                </span>
+              </label>
+            </div>
+
+            <p class="bgm-download-note">备注：可访问 <a href="https://fangpiw.com" target="_blank" rel="noopener">fangpiw.com</a> 下载 bgm</p>
+
+            <div id="custom-bgm-box" class="sub-box" hidden>
+              <div class="upload-bar">
+                <label class="btn btn-outline btn-sm upload-trigger">
+                  <span>上传本地音频文件</span>
+                  <input type="file" id="bgm-file-input" accept="audio/*,.mp3,.wav,.m4a,.ogg" hidden>
+                </label>
+                <span id="bgm-upload-status" class="mini-status">支持 MP3 / M4A / WAV</span>
+              </div>
+              <label class="field">
+                <span>音频地址</span>
+                <input type="text" data-bind="musicSrc" placeholder="上传后自动填入，或粘贴在线 MP3 URL">
+              </label>
+              <label class="field">
+                <span>曲目备注名称</span>
+                <input type="text" data-bind="musicTitle" maxlength="80" placeholder="例如：专属生日歌">
+              </label>
+            </div>
+
+            <div class="sub-box">
+              <label class="field">
+                <span>默认播放音量：<strong class="tabular" id="volume-label">30%</strong></span>
+                <input type="range" id="music-volume-range" min="10" max="100" step="5" value="30">
+              </label>
+              <div id="bgm-player-wrap" class="bgm-player-wrap">
+                <span class="mini-status">试听：</span>
+                <audio id="bgm-preview-audio" controls preload="none"></audio>
+              </div>
+            </div>
+          </section>
+
+          <!-- PANEL 01: CAKE -->
+          <section class="editor-panel" data-panel="cake">
+            <div class="panel-head">
+              <h2>许愿吹蜡烛</h2>
+              <p>定制许愿引导文案，以及吹灭蜡烛瞬间的惊喜告白语。</p>
+            </div>
+
+            <label class="field">
+              <span>章节眉标</span>
+              <input type="text" data-bind="cakeEyebrow" maxlength="50">
+            </label>
+            <label class="field">
+              <span>许愿主标题（可换行）</span>
+              <textarea rows="2" data-bind="cakeHeading" maxlength="80"></textarea>
+            </label>
+            <label class="field">
+              <span>许愿副文案</span>
+              <input type="text" data-bind="cakeSubtext" maxlength="120">
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>吹灭前英文标语</span>
+                <input type="text" data-bind="cakeCaptionBefore" maxlength="60">
+              </label>
+              <label class="field">
+                <span>吹灭后英文标语</span>
+                <input type="text" data-bind="cakeCaptionAfter" maxlength="60">
+              </label>
+            </div>
+            <label class="field">
+              <span>蛋糕底部寄语（吹灭前）</span>
+              <input type="text" data-bind="cakeMessageBefore" maxlength="100">
+            </label>
+            <label class="field">
+              <span>吹灭蜡烛后的告白语</span>
+              <input type="text" data-bind="cakeMessageAfter" maxlength="100" placeholder="以后，每个生日我都陪你过">
+            </label>
+          </section>
+
+          <!-- PANEL 02: BALLOONS -->
+          <section class="editor-panel" data-panel="balloons">
+            <div class="panel-head">
+              <h2>气球内部祝福</h2>
+              <p>自由编辑每颗气球里藏的话，支持增删数量与勾选彩蛋气球。</p>
+            </div>
+
+            <label class="field">
+              <span>区块主标题</span>
+              <input type="text" data-bind="balloonHeading" maxlength="60">
+            </label>
+            <label class="field">
+              <span>副标题提示（可换行）</span>
+              <textarea rows="2" data-bind="balloonSubtext" maxlength="160"></textarea>
+            </label>
+            <label class="field">
+              <span>全部戳破后的总结语</span>
+              <input type="text" data-bind="balloonDoneText" maxlength="120">
+            </label>
+
+            <div class="list-toolbar">
+              <span class="list-count">共 <strong class="tabular" id="wish-total-count">12</strong> 颗气球</span>
+              <div class="list-toolbar-btns">
+                <button type="button" class="btn btn-outline btn-xs" id="add-inspiration-btn">+ 灵感一句</button>
+                <button type="button" class="btn btn-primary btn-xs" id="add-wish-btn">+ 新增气球</button>
+              </div>
+            </div>
+
+            <div id="wishes-list" class="editable-list"></div>
+          </section>
+
+          <!-- PANEL 03: FILMSTRIP PHOTOS -->
+          <section class="editor-panel" data-panel="memories">
+            <div class="panel-head">
+              <h2>复古胶卷照片</h2>
+              <p>上传回忆合照并写下每格配文，前端会自动压缩成轻体积图，手机浏览流畅。</p>
+            </div>
+
+            <label class="field">
+              <span>胶卷区标题</span>
+              <input type="text" data-bind="filmTitle" maxlength="60">
+            </label>
+
+            <label class="toggle-row switch-control">
+              <input type="checkbox" data-bind-bool="filmSoundDefault">
+              <span>
+                <strong>默认开启胶卷拉动机械音效</strong>
+                <small>拖动胶卷时发出模拟齿轮的轻快声响（访客也可手动静音）。</small>
+              </span>
+            </label>
+
+            <div class="upload-dropzone" id="film-batch-dropzone">
+              <p><strong>批量上传照片</strong>（支持多选，自动填入空白格或追加新格，最多 16 格）</p>
+              <div class="dropzone-actions">
+                <label class="btn btn-primary btn-xs upload-trigger">
+                  <span>选择本地照片</span>
+                  <input type="file" id="film-batch-input" accept="image/*" multiple hidden>
+                </label>
+                <button type="button" class="btn btn-outline btn-xs" id="add-film-slot-btn">+ 添加空白格</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="restore-sample-photos-btn">清空为空白相框</button>
+              </div>
+              <p id="film-upload-status" class="mini-status"></p>
+            </div>
+
+            <div id="film-list" class="editable-list"></div>
+          </section>
+
+          <!-- PANEL 04: GIFT BOX -->
+          <section class="editor-panel" data-panel="gifts">
+            <div class="panel-head">
+              <h2>礼盒取件码</h2>
+              <p>有实体礼物时可填入驿站取件码、快递单号或暗号；没有可一键关闭此章。</p>
+            </div>
+
+            <label class="toggle-row switch-control">
+              <input type="checkbox" data-bind-bool="showGiftSection" id="toggle-gift-section">
+              <span>
+                <strong>显示「礼盒取件码」章节</strong>
+                <small>关闭后导航栏与页面正文都会优雅隐藏该模块。</small>
+              </span>
+            </label>
+
+            <div id="gift-fields-box" class="sub-box">
+              <label class="field">
+                <span>礼盒上方标题</span>
+                <input type="text" data-bind="giftArrival" maxlength="80">
+              </label>
+              <label class="field">
+                <span>礼盒下方提示语</span>
+                <input type="text" data-bind="giftPickupNote" maxlength="120">
+              </label>
+              <label class="field">
+                <span>拆开弹窗标题（如：取件码 / 快递单号 / 惊喜暗号）</span>
+                <input type="text" data-bind="giftDialogTitle" maxlength="40">
+              </label>
+              <label class="field">
+                <span>取件码 / 单号 / 惊喜内容（留空显示「取件码待补充」）</span>
+                <textarea rows="3" data-bind="pickupCode" maxlength="300" placeholder="例如：菜鸟驿站 12-3-4028"></textarea>
+              </label>
+            </div>
+          </section>
+
+          <!-- PANEL 05: LETTER -->
+          <section class="editor-panel" data-panel="letter">
+            <div class="panel-head">
+              <h2>火漆封口专属来信</h2>
+              <p>支持首行缩进的横格信纸文字排版，也支持上传真实手写信拍照图片。</p>
+            </div>
+
+            <div class="field-row">
+              <label class="field">
+                <span>区块主标题</span>
+                <input type="text" data-bind="letterHeading" maxlength="60">
+              </label>
+              <label class="field">
+                <span>信封与信纸称呼</span>
+                <input type="text" data-bind="letterSalutation" maxlength="40" placeholder="亲爱的 {name}：">
+              </label>
+            </div>
+            <p class="field-tip">称呼里写入 <code>{name}</code> 会自动替换成寿星姓名；也可以直接写固定昵称。</p>
+
+            <label class="field">
+              <span>副文案</span>
+              <input type="text" data-bind="letterSubtext" maxlength="120">
+            </label>
+
+            <div class="segmented-switch">
+              <button type="button" class="seg-btn is-active" data-letter-mode="text">横格文字信</button>
+              <button type="button" class="seg-btn" data-letter-mode="image">手写信图片</button>
+            </div>
+
+            <div id="letter-text-box">
+              <label class="field">
+                <span>信件正文（换行即分段，最多 80 段、单段 ≤ 5000 字）<em id="letter-char-count" class="char-count tabular">0 / 10000 字</em></span>
+                <textarea rows="12" id="letter-body-textarea" maxlength="10000" placeholder="写下想对 TA 说的话…"></textarea>
+              </label>
+              <p id="letter-limit-error" class="gate-error" role="status" aria-live="polite" hidden></p>
+            </div>
+
+            <div id="letter-image-box" class="sub-box" hidden>
+              <div class="upload-bar">
+                <label class="btn btn-primary btn-xs upload-trigger">
+                  <span>上传手写信图片</span>
+                  <input type="file" id="letter-image-input" accept="image/*" hidden>
+                </label>
+                <span id="letter-image-status" class="mini-status">建议竖拍高清手写信</span>
+              </div>
+              <label class="field">
+                <span>手写信图片路径</span>
+                <input type="text" data-bind="letterImage" placeholder="上传后自动填入，或输入图片链接">
+              </label>
+              <img id="letter-image-preview" class="letter-img-thumb" alt="手写信预览" hidden>
+            </div>
+
+            <label class="field">
+              <span>信末署名（与开场设置同步）</span>
+              <input type="text" data-bind="sender" maxlength="40" placeholder="[你的署名]">
+            </label>
+          </section>
+
+          <!-- PANEL 06: FINALE & CARD -->
+          <section class="editor-panel" data-panel="finale">
+            <div class="panel-head">
+              <h2>夜空烟花与贺卡</h2>
+              <p>配置最后一片烟花夜空、右下角「?」隐藏悄悄话及高清下载贺卡文案。</p>
+            </div>
+
+            <label class="field">
+              <span>夜空尾声祝福语（可换行）</span>
+              <textarea rows="3" data-bind="finaleSubtext" maxlength="160"></textarea>
+            </label>
+
+            <div class="sub-box">
+              <p class="sub-box-title">右下角「?」隐藏彩蛋</p>
+              <label class="field">
+                <span>彩蛋标题</span>
+                <input type="text" data-bind="finaleSecretTitle" maxlength="60">
+              </label>
+              <label class="field">
+                <span>彩蛋悄悄话</span>
+                <textarea rows="2" data-bind="finaleSecretText" maxlength="240"></textarea>
+              </label>
+            </div>
+
+            <div class="sub-box">
+              <p class="sub-box-title">一键导出「生日纪念贺卡」寄语</p>
+              <label class="field">
+                <span>卡片寄语第 1 行</span>
+                <input type="text" data-bind="cardWishLine1" maxlength="60">
+              </label>
+              <label class="field">
+                <span>卡片寄语第 2 行</span>
+                <input type="text" data-bind="cardWishLine2" maxlength="60">
+              </label>
+            </div>
+
+            <div class="field-row">
+              <label class="field">
+                <span>页脚左侧英文</span>
+                <input type="text" data-bind="footerLeft" maxlength="80">
+              </label>
+              <label class="field">
+                <span>页脚中间祝福</span>
+                <input type="text" data-bind="footerCenter" maxlength="80">
+              </label>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- PANE 3: GALLERY LIVE PREVIEW -->
+      <section class="preview-column" aria-label="实时效果预览">
+        <div class="preview-toolbar">
+          <div class="device-switch">
+            <button type="button" class="dev-btn is-active" data-device="mobile">iPhone 18 Pro Max (440×956)</button>
+            <button type="button" class="dev-btn" data-device="desktop">桌面视图</button>
+          </div>
+          <div class="jump-pills">
+            <button type="button" data-jump="welcome">开场</button>
+            <button type="button" data-jump="cake">蛋糕</button>
+            <button type="button" data-jump="balloons">气球</button>
+            <button type="button" data-jump="memories">胶卷</button>
+            <button type="button" data-jump="gifts">礼物</button>
+            <button type="button" data-jump="letter">来信</button>
+            <button type="button" data-jump="finale">烟花</button>
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs" id="refresh-preview-btn">刷新</button>
+        </div>
+
+        <div class="preview-stage" id="preview-stage">
+          <div class="phone-scaler" id="phone-scaler">
+            <div class="preview-frame-shell is-mobile" id="preview-frame-shell">
+              <span class="dynamic-island" aria-hidden="true"></span>
+              <iframe id="preview-iframe" title="生日网站实时预览"></iframe>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- PUBLISH & DELIVERY MODAL -->
+  <dialog id="publish-modal" class="publish-modal" aria-labelledby="publish-modal-title">
+    <div class="pm-shell">
+      <button type="button" class="modal-close" id="publish-close" aria-label="关闭发布弹窗">×</button>
+      <h2 id="publish-modal-title">确认发布专属生日网址</h2>
+
+      <div class="publish-warning" id="publish-warning">
+        <strong>发布前请确认：</strong>每个定制通行证共有 <strong>2 次正式发布机会</strong>。首次发布后可打开链接检查效果，若需微调文字、照片或音乐，可回到本页修改并再发布 1 次（更新原网址内容），第 2 次发布后将永久锁定。
+      </div>
+
+      <form id="publish-form" class="pm-form">
+        <label class="field">
+          <span id="slug-help-label">自定义短链后缀（选填，支持英文字母、数字、短横线）</span>
+          <div class="slug-input-box">
+            <span class="slug-prefix" id="slug-prefix">https://happybirthday-studio.netlify.app/p/</span>
+            <input type="text" id="slug-input" maxlength="40" placeholder="happy-xiaoman（留空自动生成）">
+          </div>
+        </label>
+        <button type="submit" class="btn btn-primary btn-lg btn-block" id="confirm-publish-btn">确认发布（第 1 / 2 次）</button>
+        <p id="publish-error" class="gate-error" role="status" aria-live="polite"></p>
+      </form>
+
+      <div id="publish-result" class="pm-result" hidden>
+        <div class="pm-success-banner" id="publish-success-banner">第 1 次发布成功！专属生日网址已生成，可先点击打开检查效果。</div>
+
+        <div class="pm-delivery-grid">
+          <div class="pm-qr-box">
+            <img id="result-qr-img" alt="专属生日网址二维码">
+            <a id="download-qr-btn" class="btn btn-outline btn-xs btn-block" download="专属生日网站二维码.png">下载二维码图片</a>
+          </div>
+          <div class="pm-links-box">
+            <div class="link-card">
+              <span class="lc-label">发给寿星的专属网址（纯净无推广）</span>
+              <input type="text" id="result-full-url" readonly>
+              <div class="lc-btns">
+                <button type="button" class="btn btn-primary btn-xs" id="copy-result-url">复制专属网址</button>
+                <a id="visit-result-url" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-xs">新窗口打开 ↗</a>
+              </div>
+            </div>
+            <p class="publish-locked-note" id="publish-locked-note">小提示：你还有 1 次免费修改并重新发布机会，关闭弹窗即可继续微调并更新此网址（换浏览器输入同一兑换码/接力码也可接续编辑）；无需修改则可直接分享给 TA。</p>
+            <button type="button" class="btn btn-outline btn-sm btn-block" id="continue-edit-after-pub" hidden style="margin-top:10px">关闭弹窗，继续微调内容</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

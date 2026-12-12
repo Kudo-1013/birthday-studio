@@ -1,0 +1,28 @@
+{
+  "name": "birthday-studio",
+  "version": "1.0.0",
+  "description": "奶油手账风生日网站定制平台：宣传主页 + 支付宝/微信收款解锁 + 实时配置台 + 专属网址生成 + 商家后台",
+  "main": "server.js",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node --test test/alipay.test.js test/security.test.js test/concurrency.test.js"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12",
+    "@netlify/cache": "^4.2.3",
+    "@netlify/database": "^2.0.3",
+    "@netlify/server": "^0.1.6",
+    "alipay-sdk": "^4.14.0",
+    "express": "^5.1.0",
+    "multer": "^2.0.2",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "netlify-cli": "^27.25.0"
+  }
+}

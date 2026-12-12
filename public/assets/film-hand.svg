@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="42" viewBox="0 0 36 42">
+  <defs>
+    <filter id="hand-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="1" dy="2" stdDeviation="1" flood-color="#8c2e26" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <g filter="url(#hand-shadow)">
+    <!-- Base palm and fingers -->
+    <path d="M 12 18 C 11 12 13 4 16 4 C 18 4 20 10 19 18 C 21 17 25 17 26 21 C 28 20 31 22 31 25 C 32 25 34 28 33 31 C 32 37 25 40 18 39 C 10 39 4 34 5 28 C 5 24 9 24 13 26 Z" 
+          fill="#fef5dd" stroke="#38291c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Palm blush / warmth -->
+    <path d="M 9 32 Q 17 38 27 34" fill="none" stroke="#f1a799" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+    <!-- Finger dividers -->
+    <path d="M 20 22 C 22 25 22 29 20 32" fill="none" stroke="#4a3625" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M 25 24 C 27 27 26 31 25 33" fill="none" stroke="#4a3625" stroke-width="1.2" stroke-linecap="round"/>
+    <!-- Thumb outline definition -->
+    <path d="M 13 25 C 8 24 6 27 7 30" fill="none" stroke="#38291c" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -1,0 +1,211 @@
+/* Apple-Inspired Minimal Light Design System */
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap");
+
+:root {
+  /* Pure Apple Surface Palette */
+  --bg-page: #ffffff;
+  --bg-subtle: #f5f5f7;
+  --bg-elevated: #ffffff;
+  --bg-wash: #fbfbfd;
+
+  /* Apple Ink Hierarchy */
+  --ink-primary: #1d1d1f;
+  --ink-secondary: #6e6e73;
+  --ink-muted: #86868b;
+
+  /* Restrained Signature Accent (Birthday Rose + Apple Link Blue) */
+  --accent: #1d1d1f;
+  --accent-hover: #000000;
+  --accent-rose: #b84b65;
+  --accent-rose-soft: rgba(184, 75, 101, 0.09);
+  --accent-blue: #0066cc;
+  --accent-green: #1e8e4e;
+  --accent-green-soft: rgba(30, 142, 78, 0.1);
+  --accent-red: #d92d20;
+  --accent-red-soft: rgba(217, 45, 32, 0.08);
+
+  /* Payment Brand Colors */
+  --brand-alipay: #1677ff;
+  --brand-wechat: #07c160;
+
+  /* Hairlines & Airy Shadows */
+  --hairline: rgba(0, 0, 0, 0.08);
+  --hairline-strong: rgba(0, 0, 0, 0.14);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 12px 32px -8px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  --shadow-lg: 0 30px 80px -18px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --focus-ring: 0 0 0 3px rgba(0, 102, 204, 0.22);
+
+  /* Smooth Apple Geometry */
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 18px;
+  --r-lg: 24px;
+  --r-pill: 999px;
+
+  /* Crisp System + Noto Sans Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+
+  /* Fluid Motion */
+  --ease: cubic-bezier(0.25, 1, 0.5, 1);
+  --dur-fast: 180ms;
+  --dur-med: 320ms;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-synthesis: none;
+  color: var(--ink-primary);
+  background: var(--bg-page);
+  line-height: 1.55;
+}
+
+[hidden] { display: none !important; }
+a { color: inherit; }
+button, input, textarea, select { font: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+.tabular { font-variant-numeric: lining-nums tabular-nums; }
+
+/* Apple Pill & Rounded Action Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 9px 20px;
+  border-radius: var(--r-pill);
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease),
+              color var(--dur-fast) var(--ease),
+              transform 120ms var(--ease),
+              opacity var(--dur-fast);
+}
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn:disabled { opacity: 0.42; cursor: not-allowed; }
+.btn-lg { min-height: 48px; padding: 12px 26px; font-size: 15.5px; }
+.btn-sm { min-height: 34px; padding: 6px 15px; font-size: 13px; }
+.btn-xs { min-height: 30px; padding: 4px 12px; font-size: 12px; }
+.btn-block { width: 100%; }
+
+.btn-primary {
+  background: var(--ink-primary);
+  color: #ffffff;
+}
+.btn-primary:hover:not(:disabled) { background: #000000; }
+
+.btn-accent {
+  background: var(--accent-rose);
+  color: #ffffff;
+}
+.btn-accent:hover:not(:disabled) { background: #9c3d54; }
+
+.btn-outline {
+  background: #ffffff;
+  border-color: var(--hairline-strong);
+  color: var(--ink-primary);
+}
+.btn-outline:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  border-color: rgba(0, 0, 0, 0.24);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--ink-secondary);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--ink-primary);
+}
+
+.btn-dark {
+  background: var(--ink-primary);
+  color: #ffffff;
+}
+.btn-dark:hover:not(:disabled) { background: #000000; }
+
+.btn-success {
+  background: var(--accent-green);
+  color: #ffffff;
+}
+.btn-success:hover:not(:disabled) { background: #16753f; }
+
+.btn-danger {
+  background: var(--accent-red-soft);
+  color: var(--accent-red);
+}
+.btn-danger:hover:not(:disabled) { background: rgba(217, 45, 32, 0.14); }
+
+/* Apple iOS / macOS Style Toggle Switch */
+.switch-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.switch-control input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 42px;
+  height: 24px;
+  margin: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.16);
+  position: relative;
+  transition: background-color 200ms var(--ease);
+  cursor: pointer;
+}
+.switch-control input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+  transition: transform 200ms var(--ease);
+}
+.switch-control input[type="checkbox"]:checked {
+  background: #34c759;
+}
+.switch-control input[type="checkbox"]:checked::after {
+  transform: translateX(18px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

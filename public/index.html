@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="zh-CN" data-active-style="party">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#fffaf4">
+  <title>定制专属生日网站 · 奶油手账派对 &amp; 给你的一封信</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231d1d1f'/%3E%3Cpath d='M11 25h18v6H11zM14 18h12v7H14z' fill='%23ffffff'/%3E%3Cpath d='M20 10v8' stroke='%23e8b7c3' stroke-width='2.6'/%3E%3Cellipse cx='20' cy='8' rx='2' ry='3.5' fill='%23f5c878'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/assets/fonts/lc.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/landing.css">
+  <script src="/landing.js" defer></script>
+</head>
+<body data-active-style="party">
+  <header class="apple-nav">
+    <div class="nav-inner">
+      <span class="nav-style-mark" id="nav-style-mark">奶油手账派对</span>
+      <div class="nav-actions">
+        <a id="resume-studio-link" class="nav-link" href="/studio" hidden>我的定制</a>
+        <a href="/demo" id="nav-demo-link" target="_blank" rel="noopener" class="nav-link nav-demo-desktop">在线体验</a>
+        <button type="button" class="nav-link nav-redeem-btn" data-open-checkout="redeem">激活码</button>
+        <button type="button" class="btn btn-primary btn-sm nav-cta-btn" data-open-checkout="pay">立即定制</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- SCREEN 1: DUAL-STYLE SWITCHER + HERO + REAL LIVE SHOWCASE -->
+    <section class="hero">
+      <div class="hero-aura" aria-hidden="true"></div>
+
+      <div class="container hero-header">
+        <div class="style-switcher" role="tablist" aria-label="选择生日网站款式">
+          <button type="button" class="style-pill is-active" data-style-switch="party" role="tab" aria-selected="true">
+            <span>奶油手账派对</span>
+            <strong class="tabular" id="pill-price-party">¥29.9</strong>
+          </button>
+          <button type="button" class="style-pill" data-style-switch="letter" role="tab" aria-selected="false">
+            <span>给你的一封信</span>
+            <span class="style-tag">9 关手账</span>
+            <strong class="tabular" id="pill-price-letter">¥59.9</strong>
+          </button>
+        </div>
+
+        <p class="hero-eyebrow" id="hero-eyebrow">CREAM SCRAPBOOK · 7 幕竖屏手账</p>
+
+        <h1 id="hero-title">把祝福，做成专属生日网站。</h1>
+        <p class="hero-sub" id="hero-tagline">自由定制气球、胶卷、信件与音乐，一键生成专属网址发给 TA。</p>
+        <div class="hero-cta">
+          <button type="button" class="btn btn-primary btn-lg hero-cta-main" data-open-checkout="pay">
+            <span>立即定制此款</span>
+            <span class="cta-sep" aria-hidden="true">·</span>
+            <span class="tabular" id="hero-price-pill">¥29.9</span>
+          </button>
+          <div class="hero-cta-sub">
+            <button type="button" class="btn btn-outline btn-lg hero-redeem-btn" data-open-checkout="redeem">输入激活码</button>
+            <span class="cta-sub-dot" aria-hidden="true">·</span>
+            <a href="/demo" id="hero-demo-link" target="_blank" rel="noopener" class="apple-link">全屏体验示例 ›</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="container showcase-wrap">
+        <div class="device-frame">
+          <div class="device-chrome">
+            <div class="chrome-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="chrome-url" id="chrome-url-text">birthday / p / for-you</div>
+            <a href="/demo" id="chrome-open-link" target="_blank" rel="noopener" class="chrome-open">新窗口打开 ↗</a>
+          </div>
+          <div class="device-screen" id="device-screen">
+            <iframe id="hero-live-iframe" src="/demo?preview=1" title="生日网站真实互动预览"></iframe>
+          </div>
+        </div>
+
+        <!-- Party 7-Chapter Dock -->
+        <div class="chapter-dock" id="dock-party" role="tablist" aria-label="切换奶油手账派对预览章节">
+          <button type="button" class="dock-btn is-active" data-jump="welcome" role="tab" aria-selected="true">开场</button>
+          <button type="button" class="dock-btn" data-jump="cake" role="tab" aria-selected="false">吹蜡烛</button>
+          <button type="button" class="dock-btn" data-jump="balloons" role="tab" aria-selected="false">戳气球</button>
+          <button type="button" class="dock-btn" data-jump="memories" role="tab" aria-selected="false">拉胶卷</button>
+          <button type="button" class="dock-btn" data-jump="gifts" role="tab" aria-selected="false">拆礼物</button>
+          <button type="button" class="dock-btn" data-jump="letter" role="tab" aria-selected="false">火漆信</button>
+          <button type="button" class="dock-btn" data-jump="finale" role="tab" aria-selected="false">放烟花</button>
+        </div>
+
+        <!-- Letter 9-Chapter Dock -->
+        <div class="chapter-dock" id="dock-letter" role="tablist" aria-label="切换给你的一封信预览关卡" hidden>
+          <button type="button" class="dock-btn is-active" data-jump-letter="open" role="tab" aria-selected="true">拆礼物</button>
+          <button type="button" class="dock-btn" data-jump-letter="pola" role="tab" aria-selected="false">拍立得</button>
+          <button type="button" class="dock-btn" data-jump-letter="film" role="tab" aria-selected="false">拉胶卷</button>
+          <button type="button" class="dock-btn" data-jump-letter="trip" role="tab" aria-selected="false">旅行地图</button>
+          <button type="button" class="dock-btn" data-jump-letter="wish" role="tab" aria-selected="false">刮刮乐</button>
+          <button type="button" class="dock-btn" data-jump-letter="coupon" role="tab" aria-selected="false">抽礼券</button>
+          <button type="button" class="dock-btn" data-jump-letter="kids" role="tab" aria-selected="false">合影</button>
+          <button type="button" class="dock-btn" data-jump-letter="cake" role="tab" aria-selected="false">拼贴蛋糕</button>
+          <button type="button" class="dock-btn" data-jump-letter="gift" role="tab" aria-selected="false">礼物到了</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: STYLE-SPECIFIC BENTO HIGHLIGHTS -->
+    <section class="highlights">
+      <div class="container">
+        <h2 class="section-title" id="bento-section-title">每一处细节，都由你定义。</h2>
+
+        <!-- BENTO SET A: 奶油手账派对 -->
+        <div class="bento-grid" id="bento-party">
+          <article class="bento-card bento-rose">
+            <div class="bento-visual visual-balloons" aria-hidden="true">
+              <div class="bento-art">
+                <span class="vb vb-1">01</span>
+                <span class="vb vb-2">★</span>
+                <span class="vb vb-3">03</span>
+              </div>
+            </div>
+            <div class="bento-copy">
+              <h3>气球与彩蛋</h3>
+              <p>自由编辑每颗气球文案、吹蜡烛告白与隐藏彩蛋，内置 4 套手账配色随时切换。</p>
+            </div>
+          </article>
+
+          <article class="bento-card bento-cream">
+            <div class="bento-visual visual-keepsake" aria-hidden="true">
+              <div class="bento-art">
+                <div class="vk-film"><i></i><i></i><i></i></div>
+                <div class="vk-envelope">
+                  <span class="vk-seal"></span>
+                </div>
+              </div>
+            </div>
+            <div class="bento-copy">
+              <h3>胶卷与手写信</h3>
+              <p>批量上传本地合照与逐格配文，支持横格文字长信或直接上传真实手写信拍照。</p>
+            </div>
+          </article>
+
+          <article class="bento-card bento-dark">
+            <div class="bento-visual visual-audio" aria-hidden="true">
+              <div class="bento-art bento-art-col">
+                <div class="va-eq"><i></i><i></i><i></i><i></i><i></i></div>
+                <span class="va-slug">/p/for-you</span>
+              </div>
+            </div>
+            <div class="bento-copy">
+              <h3>专属 BGM 与网址</h3>
+              <p>上传你们的本地歌曲或使用内置旋律，一键生成纯净无推广专属短链与二维码。</p>
+            </div>
+          </article>
+        </div>
+
+        <!-- BENTO SET B: 给你的一封信 (9 大手账互动关卡) -->
+        <div class="bento-grid" id="bento-letter" hidden>
+          <article class="bento-card bento-rose">
+            <div class="bento-visual visual-letter-kit" aria-hidden="true">
+              <div class="bento-art">
+                <div class="vl-gift">
+                  <span class="vl-ribbon-v"></span>
+                  <span class="vl-ribbon-h"></span>
+                  <span class="vl-bow">✦</span>
+                </div>
+                <div class="vl-polaroid">
+                  <span class="vl-pola-photo"></span>
+                  <span class="vl-pola-cap">HAPPY</span>
+                </div>
+                <span class="vl-scratch">刮开好运</span>
+              </div>
+            </div>
+            <div class="bento-copy">
+              <h3>拆礼、拍立得与刮刮乐</h3>
+              <p>亲手拆开礼盒点亮年龄气球、给寿星拍立得戴上生日帽、刮开三张好运签并拉动老虎机抽礼券，可选关自由组合。</p>
+            </div>
+          </article>
+
+          <article class="bento-card bento-cream">
+            <div class="bento-visual visual-letter-map" aria-hidden="true">
+              <div class="bento-art">
+                <div class="vm-route">
+                  <span class="vm-pin vm-pin-a"></span>
+                  <span class="vm-arc"></span>
+                  <span class="vm-pin vm-pin-b"></span>
+                </div>
+                <div class="vm-ticket">
+                  <span class="vm-ticket-top">LOVE航班</span>
+                  <strong>BOARDING</strong>
+                </div>
+              </div>
+            </div>
+            <div class="bento-copy">
+              <h3>三套旅行地图与登机牌</h3>
+              <p>支持世界地图、中国地图与手绘小火车地图，填城市自动定位经纬度航线，飞完最后一站递上双人专属登机牌。</p>
+            </div>
+          </article>
+
+          <article class="bento-card bento-dark">
+            <div class="bento-visual visual-letter-craft" aria-hidden="true">
+              <div class="bento-art bento-art-col">
+                <div class="vc-strips">
+                  <i class="s1"></i>
+                  <i class="s2"></i>
+                  <i class="s3"></i>
+                </div>
+                <div class="vc-meta">
+                  <span class="vc-wave">♪ BGM</span>
+                  <span class="va-slug">/p/for-you</span>
+                </div>
+              </div>
+            </div>
+            <div class="bento-copy">
+              <h3>拼贴蛋糕与自定义 BGM</h3>
+              <p>支持自写手写纸条拼成蛋糕、双人合影锁屏壁纸与门铃找礼物彩蛋，开放自选上传 BGM，一键生成纯净横屏网址。</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: DUAL-STYLE PURCHASE BAND -->
+    <section class="purchase-band" id="order">
+      <div class="container">
+        <div class="purchase-card">
+          <div class="purchase-glow" aria-hidden="true"></div>
+          <div class="purchase-inner">
+            <h2 class="purchase-title">两款风格随心选，一次定制永久专属。</h2>
+            <p class="purchase-sub">支持支付宝在线秒速解锁、微信扫码付款，也支持输入闲鱼/私域激活码直接进入对应配置台。</p>
+
+            <div class="dual-pricing-grid">
+              <div class="plan-box" id="plan-card-party">
+                <div class="plan-head">
+                  <strong>奶油手账派对</strong>
+                  <span class="plan-price tabular" id="card-price-party">¥29.9</span>
+                </div>
+                <p>7 幕竖屏手账贺卡：吹蜡烛许愿、戳气球告白、胶卷照片、礼物取件码、火漆信与烟花。</p>
+                <div class="plan-btns">
+                  <button type="button" class="btn btn-white btn-block" data-open-checkout="pay" data-template="party">
+                    定制此款 · <span class="tabular" id="card-btn-price-party">¥29.9</span>
+                  </button>
+                  <a href="/demo" target="_blank" rel="noopener" class="plan-demo-link">体验示例 ↗</a>
+                </div>
+              </div>
+
+              <div class="plan-box is-featured" id="plan-card-letter">
+                <div class="plan-head">
+                  <strong>给你的一封信 <span class="plan-badge">9 关手账</span></strong>
+                  <span class="plan-price tabular" id="card-price-letter">¥59.9</span>
+                </div>
+                <p>9 关横屏互动礼书：拆礼物、拍立得戴帽、胶卷、3 套旅行地图、刮刮乐、抽券、合影与拼贴蛋糕。</p>
+                <div class="plan-btns">
+                  <button type="button" class="btn btn-white btn-block" data-open-checkout="pay" data-template="letter">
+                    定制此款 · <span class="tabular" id="card-btn-price-letter">¥59.9</span>
+                  </button>
+                  <a href="/demo/letter" target="_blank" rel="noopener" class="plan-demo-link">体验示例 ↗</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="purchase-actions">
+              <button type="button" class="purchase-redeem-link" data-open-checkout="redeem">已有激活码 / 兑换码？直接解锁 ›</button>
+            </div>
+            <p class="purchase-meta">
+              <span>支持凭兑换码/接力码跨浏览器修改</span>
+              <span>·</span>
+              <span>支持 2 次正式发布（发布后可微调更新 1 次）</span>
+              <span>·</span>
+              <span>手机与电脑自适应</span>
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="apple-footer">
+    <div class="container footer-inner">
+      <nav class="footer-links" aria-label="页脚导航">
+        <a href="/demo" target="_blank" rel="noopener">奶油手账派对示例</a>
+        <a href="/demo/letter" target="_blank" rel="noopener">给你的一封信示例</a>
+        <button type="button" class="footer-action-link" data-open-checkout="redeem">激活码解锁</button>
+        <button type="button" class="footer-action-link" data-open-checkout="pay">付款解锁配置台</button>
+      </nav>
+    </div>
+  </footer>
+
+  <!-- CLEAN APPLE CHECKOUT MODAL -->
+  <dialog id="checkout-modal" class="checkout-modal" aria-labelledby="checkout-title">
+    <div class="modal-shell">
+      <button type="button" class="modal-close" id="checkout-close" aria-label="关闭收银台">×</button>
+
+      <h2 id="checkout-title">解锁专属配置台</h2>
+
+      <div class="segmented-bar" role="tablist">
+        <button type="button" class="mode-tab is-active" data-modal-tab="pay" role="tab" aria-selected="true">在线付款</button>
+        <button type="button" class="mode-tab" data-modal-tab="redeem" role="tab" aria-selected="false">激活码 / 兑换码</button>
+      </div>
+
+      <!-- TAB 1: PAYMENT -->
+      <div class="modal-pane is-active" data-modal-pane="pay">
+        <div class="template-picker" role="group" aria-label="选择要定制的网站款式">
+          <button type="button" class="tpl-btn is-active" data-modal-template="party">
+            <strong>奶油手账派对</strong>
+            <span class="tabular" id="modal-tpl-price-party">¥29.9</span>
+          </button>
+          <button type="button" class="tpl-btn" data-modal-template="letter">
+            <strong>给你的一封信</strong>
+            <span class="tabular" id="modal-tpl-price-letter">¥59.9</span>
+          </button>
+        </div>
+
+        <div class="channel-picker">
+          <button type="button" class="channel-btn is-active" data-channel="alipay">
+            <span class="ch-dot ch-alipay" aria-hidden="true">支</span>
+            <strong>支付宝</strong>
+            <span class="ch-rec-tag">推荐</span>
+          </button>
+          <button type="button" class="channel-btn" data-channel="wechat">
+            <span class="ch-dot ch-wechat" aria-hidden="true">微</span>
+            <strong>微信支付</strong>
+          </button>
+        </div>
+
+        <div class="order-strip">
+          <div>
+            <span class="os-label">应付金额</span>
+            <strong class="os-price tabular" id="modal-amount">¥29.90</strong>
+          </div>
+          <div id="order-remark-block">
+            <span class="os-label">付款备注码</span>
+            <div class="pay-code-wrap">
+              <code class="tabular" id="modal-pay-code">生成中…</code>
+              <button type="button" class="btn btn-outline btn-xs" id="copy-pay-code">复制</button>
+            </div>
+          </div>
+          <div id="alipay-mode-block" hidden>
+            <span class="os-label">支付方式</span>
+            <div class="alipay-mode-pill" id="alipay-mode-pill">支付宝官方收银台</div>
+          </div>
+        </div>
+
+        <!-- ALIPAY ONLINE WEBPAY STAGE -->
+        <div id="alipay-online-stage" class="alipay-online-stage" hidden>
+          <div class="alipay-online-card">
+            <div class="alipay-online-head">
+              <span class="alipay-badge" aria-hidden="true">支</span>
+              <div>
+                <strong>推荐优先使用支付宝 · 付款秒速自动解锁</strong>
+                <p>官方收银台直连，支持电脑与手机浏览器付款，无需等待人工审核，付款后自动进入对应配置台。</p>
+              </div>
+            </div>
+            <button type="button" class="btn btn-alipay btn-lg btn-block" id="alipay-online-pay-btn">
+              立即前往支付宝付款 · <span class="tabular" id="alipay-pay-btn-price">¥29.90</span>
+            </button>
+            <button type="button" class="btn btn-outline btn-sm btn-block" id="alipay-check-last-btn" hidden>
+              我已完成付款，立即查询订单状态
+            </button>
+            <p id="alipay-online-status" class="checkout-status" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div id="wechat-prefer-alipay-tip" class="prefer-alipay-banner" hidden>
+          <span>微信扫码付款需等待人工核验，<strong>推荐优先使用支付宝</strong>（付款后自动秒速解锁）。</span>
+          <button type="button" class="prefer-alipay-switch" id="switch-to-alipay-btn">改用支付宝 ›</button>
+        </div>
+
+        <div id="wechat-switch-banner" class="prefer-alipay-banner" hidden>
+          <span>检测到本浏览器另有一笔<strong>已放行的微信订单</strong>（当前正在编辑另一份草稿，已为你保留）。</span>
+          <button type="button" class="prefer-alipay-switch" id="switch-wechat-draft-btn">切换至该订单 ›</button>
+        </div>
+
+        <div id="checkout-qr-view" class="qr-stage">
+          <div class="qr-card">
+            <img id="qr-image" alt="商家收款二维码" hidden>
+            <div id="qr-placeholder" class="qr-placeholder">
+              <strong id="qr-ph-channel">暂未配置收款码</strong>
+              <span>请联系商家获取收款码或使用激活码解锁</span>
+            </div>
+          </div>
+
+          <div class="qr-info">
+            <p class="qr-merchant-line">收款方：<strong id="modal-merchant-name">Kudo(**成)</strong></p>
+            <p class="qr-hint-line" id="modal-account-hint">扫码付款时请备注上方 6 位备注码。</p>
+
+            <div class="proof-fields">
+              <input type="text" id="buyer-note-input" placeholder="付款人昵称或尾号（选填）" maxlength="80">
+              <label class="file-row">
+                <span>付款截图（选填）</span>
+                <input type="file" id="proof-file-input" accept="image/*">
+              </label>
+            </div>
+
+            <button type="button" class="btn btn-primary btn-block" id="submit-proof-btn">我已扫码付款，提交核验</button>
+            <p id="checkout-status-msg" class="checkout-status" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div id="checkout-waiting-view" class="waiting-view" hidden>
+          <div class="waiting-spinner" aria-hidden="true"></div>
+          <h3>正在等待商家确认收款</h3>
+          <p>确认后将自动跳转进入配置台（订单备注码：<code id="waiting-pay-code"></code>）。</p>
+          <span id="waiting-order-id" hidden></span>
+          <div class="waiting-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="back-to-qr-btn">返回收款码</button>
+          </div>
+        </div>
+
+        <div id="sandbox-bar" class="sandbox-bar" hidden>
+          <span>本地调试模式</span>
+          <button type="button" class="btn btn-dark btn-xs" id="simulate-pay-btn">模拟付款成功 →</button>
+        </div>
+      </div>
+
+      <!-- TAB 2: REDEEM / ACTIVATION CODE -->
+      <div class="modal-pane" data-modal-pane="redeem">
+        <form id="redeem-form" class="redeem-form">
+          <input type="text" id="redeem-input" placeholder="输入兑换码 / 接力码（如 A-XXXXXX 或 B-XXXXXX）" autocomplete="off" required>
+          <button type="submit" class="btn btn-primary btn-lg btn-block" id="redeem-submit-btn">立即解锁配置台</button>
+          <p id="redeem-status" class="checkout-status" role="status" aria-live="polite"></p>
+          <p id="redeem-sandbox-tip" class="redeem-tip" hidden></p>
+        </form>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

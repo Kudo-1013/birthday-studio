@@ -1,0 +1,343 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.BIRTHDAY_SCHEMA = factory();
+  }
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const THEME_PRESETS = {
+    'rose-cream': {
+      id: 'rose-cream',
+      name: '奶油玫瑰（原版经典）',
+      desc: '温润奶油纸配微醺干枯玫瑰红，温柔耐看',
+      swatches: ['#faf4eb', '#9d4f62', '#efdae0', '#d3a454'],
+      vars: {
+        '--paper': '#faf4eb',
+        '--ink': '#473c38',
+        '--muted': '#887871',
+        '--rose': '#9d4f62',
+        '--pink': '#edd0d5',
+        '--mint': '#ccdbcf',
+        '--gold': '#d3a454',
+        '--line': '#d9c9bc',
+        '--balloon-bg': '#efdae0',
+        '--gift-bg': '#f1e9db',
+        '--finale-bg': '#343640',
+        '--finale-glow': '#73505d66'
+      }
+    },
+    'peach-butter': {
+      id: 'peach-butter',
+      name: '蜜桃奶霜',
+      desc: '暖橘蜜桃与香草奶油，自带阳光甜度',
+      swatches: ['#fdf6ef', '#c46352', '#f7e1d7', '#e0a958'],
+      vars: {
+        '--paper': '#fdf6ef',
+        '--ink': '#4a3832',
+        '--muted': '#8c7369',
+        '--rose': '#c46352',
+        '--pink': '#f6d5c8',
+        '--mint': '#d6e2ce',
+        '--gold': '#e0a958',
+        '--line': '#e3cfc2',
+        '--balloon-bg': '#f7e1d7',
+        '--gift-bg': '#f5ebd9',
+        '--finale-bg': '#3b2d2c',
+        '--finale-glow': '#a65a4a66'
+      }
+    },
+    'sage-letter': {
+      id: 'sage-letter',
+      name: '海盐薄荷手账',
+      desc: '清透鼠尾草绿与亚麻纸白，清甜森系',
+      swatches: ['#f6f8f4', '#4d7a69', '#dfece5', '#caa45e'],
+      vars: {
+        '--paper': '#f6f8f4',
+        '--ink': '#34413c',
+        '--muted': '#6f7f78',
+        '--rose': '#4d7a69',
+        '--pink': '#d6e6de',
+        '--mint': '#bdd7c9',
+        '--gold': '#caa45e',
+        '--line': '#cbd7cf',
+        '--balloon-bg': '#e2eee8',
+        '--gift-bg': '#edf1e5',
+        '--finale-bg': '#263532',
+        '--finale-glow': '#4d7a6966'
+      }
+    },
+    'lilac-dusk': {
+      id: 'lilac-dusk',
+      name: '暮色丁香',
+      desc: '淡紫鸢尾与香槟米白，微光浪漫氛围',
+      swatches: ['#f9f5fb', '#7a5686', '#eae0f0', '#d1a367'],
+      vars: {
+        '--paper': '#f9f5fb',
+        '--ink': '#3e3545',
+        '--muted': '#7d7087',
+        '--rose': '#7a5686',
+        '--pink': '#e4d4ec',
+        '--mint': '#d5e0da',
+        '--gold': '#d1a367',
+        '--line': '#d8cce0',
+        '--balloon-bg': '#ece2f2',
+        '--gift-bg': '#f2ecf5',
+        '--finale-bg': '#2e273b',
+        '--finale-glow': '#7a568677'
+      }
+    }
+  };
+
+  const BGM_PRESETS = [
+    {
+      id: 'chime',
+      label: '原版内置轻柔旋律（零加载合成音）',
+      mode: 'chime',
+      src: ''
+    }
+  ];
+
+  const WISH_INSPIRATIONS = [
+    '愿你永远被偏爱，也永远有随时出发的自由。',
+    '新的一岁，烦恼自动清零，好运加倍派送！',
+    '愿你的每一个奇思妙想，都能找到发光的落脚点。',
+    '快乐加倍券：今天的所有小愿望，都由我来兜底。',
+    '祝你吃嘛嘛香，睡得安稳，钱包一直鼓鼓的！',
+    '愿你拥有风平浪静的底气，也有奔赴热爱的勇气。',
+    '隐藏彩蛋：你比你自己以为的还要闪闪发光。',
+    '愿往后的四季流转，我们依然在彼此的置顶聊天里。'
+  ];
+
+  // Canonical defaults strictly aligned with birthday-store-demo/config.js & index.html
+  const DEFAULT_PARTY_CONFIG = {
+    theme: 'rose-cream',
+    pageTitle: '生日派对 · 专属定制页',
+    welcomeTitle: 'Happy Birthday',
+    recipient: '',
+    lockRecipient: false,
+    namePlaceholder: '请输入姓名',
+    startButtonText: '开始派对',
+    sender: '[你的署名]',
+
+    musicMode: 'chime',
+    musicSrc: '',
+    musicTitle: '原版内置轻柔旋律',
+    musicVolume: 0.3,
+
+    cakeEyebrow: '01 / MAKE A WISH',
+    cakeHeading: '先闭上眼睛，\n许一个愿。',
+    cakeSubtext: '这一次，愿望可以许得再大一点。',
+    cakeCaptionBefore: 'A WISH JUST FOR YOU',
+    cakeCaptionAfter: 'MAY YOUR WISH COME TRUE',
+    cakeMessageBefore: '今天，愿所有美好都向你靠近。',
+    cakeMessageAfter: '以后，每个生日我都陪你过',
+
+    balloonEyebrow: '02 / LITTLE GOOD WISHES',
+    balloonHeading: '把祝福，轻轻戳开。',
+    balloonSubtext: '每颗气球都藏着一句话。\n偷偷告诉你，有两颗，还偷偷藏了彩蛋。',
+    balloonDoneText: '12份祝福，全部送达。愿你的新一岁，被温柔包围。',
+    wishes: [
+      { text: '愿你所盼的事，都慢慢有了好消息。', secret: false },
+      { text: '愿你有热爱的事，也有认真热爱你的人。', secret: false },
+      { text: '快乐加倍券：今天的烦恼，统统休假！', secret: true },
+      { text: '愿你有勇气出发，也有底气慢下来。', secret: false },
+      { text: '愿你的每一天，都有值得开心的小瞬间。', secret: false },
+      { text: '愿你走过阴雨，也总能遇见晴天。', secret: false },
+      { text: '愿你做自己喜欢的事，成为自己喜欢的人。', secret: false },
+      { text: '愿你吃得开心，睡得安稳，常常被惦记。', secret: false },
+      { text: '隐藏祝福：今天可以理直气壮地做个小朋友！', secret: true },
+      { text: '愿你一直拥有好奇心，遇见更多有趣的风景。', secret: false },
+      { text: '愿你朝朝如愿，岁岁平安。', secret: false },
+      { text: '祝你生日快乐，也祝你在生日以外的每一天快乐。', secret: false }
+    ],
+
+    filmTitle: '这一卷，是我们的日常。',
+    filmSoundDefault: true,
+    // Empty by default -> renders 6 clean SVG empty photo frames like birthday-store-demo
+    filmPhotos: [],
+
+    showGiftSection: true,
+    giftArrival: '叮咚--你的礼物送到啦',
+    giftPickupNote: '你的礼物在快递驿站等你，快去拿吧',
+    giftDialogTitle: '取件码',
+    pickupCode: '',
+
+    letterEyebrow: '04 / WORDS FROM THE HEART',
+    letterHeading: '有些话，想认真写给你。',
+    letterSubtext: '把日常里来不及说的，都放进这一封信。',
+    letterSalutation: '亲爱的 {name}：',
+    letterMode: 'text',
+    letterImage: '',
+    letter: [
+      '生日快乐！',
+      '想把今天的这份祝福，认真送给你。很开心，能陪你迎来新的一岁。',
+      '新的一岁，愿你有奔赴热爱的勇气，也有停下来休息的自由。愿你期待的事慢慢实现，平常的日子也有值得开心的小瞬间。',
+      '谢谢你出现在我的生活里，留下那些值得珍藏的时刻。往后的日子，希望我们还会一起分享很多好消息。',
+      '今天就把烦恼放一放，好好吃蛋糕，认真许愿，尽情做自己。',
+      '愿你平安、自在、常常快乐。生日快乐，愿快乐不止今天。'
+    ],
+
+    finaleEyebrow: '05 / LET THE GOOD TIMES GLOW',
+    finaleSubtext: '愿快乐不止今天，\n愿往后的每一岁，都有热爱与陪伴。',
+    finaleSecretTitle: '还有一句悄悄话',
+    finaleSecretText: '烟花会落下，但今天收到的爱，可以陪你走很远。',
+    cardWishLine1: '愿快乐不止今天。',
+    cardWishLine2: '愿每一岁，都有热爱与陪伴。',
+    footerLeft: 'MADE WITH A LITTLE EXTRA LOVE.',
+    footerCenter: '愿你每一岁，都自在。'
+  };
+
+  const LETTER_MAX_PARAGRAPHS = 80;
+  const LETTER_MAX_PARAGRAPH_CHARS = 5000;
+  const LETTER_MAX_TOTAL_CHARS = 10000;
+
+  function safeStr(val, fallback, maxLen) {
+    if (typeof val !== 'string') return fallback;
+    return val.slice(0, maxLen || 500);
+  }
+
+  function safeUrl(val) {
+    if (typeof val !== 'string') return '';
+    const v = val.trim().slice(0, 2000);
+    if (!v) return '';
+    if (v.startsWith('/') || v.startsWith('https://') || v.startsWith('http://') || v.startsWith('assets/') || v.startsWith('data:image/')) {
+      return v;
+    }
+    return '';
+  }
+
+  function safeAudioUrl(val) {
+    if (typeof val !== 'string') return '';
+    const v = val.trim().slice(0, 2000);
+    if (!v) return '';
+    if (v.startsWith('/') || v.startsWith('https://') || v.startsWith('http://') || v.startsWith('assets/')) {
+      return v;
+    }
+    return '';
+  }
+
+  function normalizePartyConfig(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const d = DEFAULT_PARTY_CONFIG;
+
+    const theme = THEME_PRESETS[src.theme] ? src.theme : d.theme;
+
+    let wishes = d.wishes.map(w => ({ ...w }));
+    if (Array.isArray(src.wishes) && src.wishes.length > 0) {
+      wishes = src.wishes.slice(0, 24).map((item, idx) => {
+        if (typeof item === 'string') {
+          return { text: safeStr(item, '愿你生日快乐，天天开心。', 240), secret: idx === 2 || idx === 8 };
+        }
+        return {
+          text: safeStr(item && item.text, '愿你生日快乐，天天开心。', 240),
+          secret: Boolean(item && item.secret)
+        };
+      });
+    }
+
+    let filmPhotos = [];
+    if (Array.isArray(src.filmPhotos)) {
+      filmPhotos = src.filmPhotos.slice(0, 16).map(item => ({
+        src: safeUrl(item && item.src),
+        caption: safeStr(item && item.caption, '', 160)
+      }));
+    }
+
+    let letter = d.letter.slice();
+    if (Array.isArray(src.letter)) {
+      let remainingTotal = LETTER_MAX_TOTAL_CHARS;
+      letter = [];
+      for (const line of src.letter.slice(0, LETTER_MAX_PARAGRAPHS)) {
+        if (remainingTotal <= 0) break;
+        const limit = Math.min(LETTER_MAX_PARAGRAPH_CHARS, remainingTotal);
+        const cleaned = safeStr(String(line || ''), '', limit);
+        letter.push(cleaned);
+        remainingTotal -= cleaned.length;
+      }
+    }
+
+    const rawMusicSrc = safeAudioUrl(src.musicSrc);
+    let musicMode = src.musicMode === 'custom' ? 'custom' : 'chime';
+    if (!src.musicMode && rawMusicSrc) musicMode = 'custom';
+    const musicSrc = musicMode === 'chime' ? '' : rawMusicSrc;
+
+    const rawVol = Number(src.musicVolume);
+    const musicVolume = Number.isFinite(rawVol) ? Math.min(1, Math.max(0.05, rawVol)) : d.musicVolume;
+
+    const rawCode = typeof src.pickupCode === 'string'
+      ? src.pickupCode
+      : typeof src.trackingNumber === 'string'
+      ? src.trackingNumber
+      : d.pickupCode;
+
+    return {
+      theme,
+      pageTitle: safeStr(src.pageTitle, d.pageTitle, 60) || d.pageTitle,
+      welcomeTitle: safeStr(src.welcomeTitle, d.welcomeTitle, 40) || d.welcomeTitle,
+      recipient: safeStr(src.recipient, d.recipient, 20),
+      lockRecipient: Boolean(src.lockRecipient),
+      namePlaceholder: safeStr(src.namePlaceholder, d.namePlaceholder, 30) || d.namePlaceholder,
+      startButtonText: safeStr(src.startButtonText, d.startButtonText, 24) || d.startButtonText,
+      sender: safeStr(src.sender, d.sender, 40),
+
+      musicMode,
+      musicSrc,
+      musicTitle: safeStr(src.musicTitle, d.musicTitle, 80),
+      musicVolume,
+
+      cakeEyebrow: safeStr(src.cakeEyebrow, d.cakeEyebrow, 50),
+      cakeHeading: safeStr(src.cakeHeading, d.cakeHeading, 80) || d.cakeHeading,
+      cakeSubtext: safeStr(src.cakeSubtext, d.cakeSubtext, 120),
+      cakeCaptionBefore: safeStr(src.cakeCaptionBefore, d.cakeCaptionBefore, 60),
+      cakeCaptionAfter: safeStr(src.cakeCaptionAfter, d.cakeCaptionAfter, 60),
+      cakeMessageBefore: safeStr(src.cakeMessageBefore, d.cakeMessageBefore, 100),
+      cakeMessageAfter: safeStr(src.cakeMessageAfter, d.cakeMessageAfter, 100),
+
+      balloonEyebrow: safeStr(src.balloonEyebrow, d.balloonEyebrow, 50),
+      balloonHeading: safeStr(src.balloonHeading, d.balloonHeading, 60) || d.balloonHeading,
+      balloonSubtext: safeStr(src.balloonSubtext, d.balloonSubtext, 160),
+      balloonDoneText: safeStr(src.balloonDoneText, d.balloonDoneText, 120),
+      wishes,
+
+      filmTitle: safeStr(src.filmTitle, d.filmTitle, 60) || d.filmTitle,
+      filmSoundDefault: src.filmSoundDefault !== undefined ? Boolean(src.filmSoundDefault) : d.filmSoundDefault,
+      filmPhotos,
+
+      showGiftSection: src.showGiftSection !== undefined ? Boolean(src.showGiftSection) : d.showGiftSection,
+      giftArrival: safeStr(src.giftArrival, d.giftArrival, 80),
+      giftPickupNote: safeStr(src.giftPickupNote, d.giftPickupNote, 120),
+      giftDialogTitle: safeStr(src.giftDialogTitle, d.giftDialogTitle, 40) || d.giftDialogTitle,
+      pickupCode: safeStr(rawCode, d.pickupCode, 300),
+
+      letterEyebrow: safeStr(src.letterEyebrow, d.letterEyebrow, 50),
+      letterHeading: safeStr(src.letterHeading, d.letterHeading, 60) || d.letterHeading,
+      letterSubtext: safeStr(src.letterSubtext, d.letterSubtext, 120),
+      letterSalutation: safeStr(src.letterSalutation, d.letterSalutation, 40),
+      letterMode: src.letterMode === 'image' ? 'image' : 'text',
+      letterImage: safeUrl(src.letterImage),
+      letter,
+
+      finaleEyebrow: safeStr(src.finaleEyebrow, d.finaleEyebrow, 50),
+      finaleSubtext: safeStr(src.finaleSubtext, d.finaleSubtext, 160),
+      finaleSecretTitle: safeStr(src.finaleSecretTitle, d.finaleSecretTitle, 60),
+      finaleSecretText: safeStr(src.finaleSecretText, d.finaleSecretText, 240),
+      cardWishLine1: safeStr(src.cardWishLine1, d.cardWishLine1, 60),
+      cardWishLine2: safeStr(src.cardWishLine2, d.cardWishLine2, 60),
+      footerLeft: safeStr(src.footerLeft, d.footerLeft, 80),
+      footerCenter: safeStr(src.footerCenter, d.footerCenter, 80)
+    };
+  }
+
+  return {
+    THEME_PRESETS,
+    BGM_PRESETS,
+    WISH_INSPIRATIONS,
+    DEFAULT_PARTY_CONFIG,
+    LETTER_MAX_PARAGRAPHS,
+    LETTER_MAX_PARAGRAPH_CHARS,
+    LETTER_MAX_TOTAL_CHARS,
+    normalizePartyConfig
+  };
+});

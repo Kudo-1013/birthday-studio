@@ -1,0 +1,8 @@
+node_modules/
+.netlify/
+.env
+.alipay-sandbox.json
+data/db.json
+data/db.json.*.tmp
+data/uploads/
+data/private/

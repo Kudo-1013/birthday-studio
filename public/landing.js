@@ -1,0 +1,838 @@
+(function () {
+  'use strict';
+
+  const $ = s => document.querySelector(s);
+  const $$ = s => [...document.querySelectorAll(s)];
+  const TOKEN_KEY = 'birthday_studio_access_token';
+  const LAST_ALIPAY_ORDER_KEY = 'birthday_studio_last_alipay_order';
+  const ALIPAY_CHECKOUT_KEY = 'birthday_studio_alipay_checkout_key';
+  const LAST_WECHAT_ORDER_KEY = 'birthday_studio_last_wechat_order';
+
+  function getOrCreateAlipayCheckoutKey(template) {
+    const storageKey = `${ALIPAY_CHECKOUT_KEY}_${template || 'party'}`;
+    let key = (sessionStorage.getItem(storageKey) || '').trim();
+    if (!key) {
+      key = 'chk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+      sessionStorage.setItem(storageKey, key);
+    }
+    return key;
+  }
+
+  let storeInfo = {
+    brandName: 'Birthday Studio',
+    tagline: '自由定制气球、胶卷、信件与音乐，一键生成专属网址发给 TA。',
+    price: 29.9,
+    originalPrice: 59.9,
+    letterPrice: 59.9,
+    letterOriginalPrice: 99.9,
+    currency: '¥',
+    alipayQrUrl: '',
+    wechatQrUrl: '',
+    alipayAccountHint: '',
+    wechatAccountHint: '',
+    merchantName: 'Kudo(**成)',
+    supportWechat: '',
+    sandboxMode: false,
+    alipayOnline: { enabled: false, mode: 'production' }
+  };
+
+  let activeTemplate = 'party';
+  let activeOrder = null;
+  let activeChannel = 'alipay';
+  let pollTimer = null;
+  let alipayRedirectOverlay = null;
+  let activeValidToken = '';
+  let switchableWechatOrder = null;
+
+  const STYLE_META = {
+    party: {
+      eyebrow: 'CREAM SCRAPBOOK · 7 幕竖屏手账',
+      navMark: '奶油手账派对',
+      themeColor: '#fffaf4',
+      title: '把祝福，做成专属生日网站。',
+      tagline: '自由定制气球、胶卷、信件与音乐，一键生成专属网址发给 TA。',
+      demoUrl: '/demo',
+      previewUrl: '/demo?preview=1',
+      chromeUrl: 'birthday / p / for-you',
+      bentoTitle: '每一处细节，都由你定义。'
+    },
+    letter: {
+      eyebrow: 'POSTAL LETTER · 9 关横屏互动礼书',
+      navMark: '给你的一封信',
+      themeColor: '#efe6d6',
+      title: '把心意，做成一封会互动的生日信。',
+      tagline: '自由定制年龄气球、拍立得、旅行地图、刮刮乐、拼贴蛋糕与专属 BGM，一键生成专属网址发给 TA。',
+      demoUrl: '/demo/letter',
+      previewUrl: '/demo/letter?preview=1',
+      chromeUrl: 'letter / p / for-you',
+      bentoTitle: '九大关卡，每一处细节都由你定义。'
+    }
+  };
+
+  function getPriceFor(tpl) {
+    return tpl === 'letter' ? Number(storeInfo.letterPrice || 59.9) : Number(storeInfo.price || 29.9);
+  }
+
+  function formatShortPrice(val) {
+    const n = Number(val);
+    return `${storeInfo.currency || '¥'}${Number.isInteger(n) ? n : Number(n.toFixed(2))}`;
+  }
+
+  function formatFixedPrice(val) {
+    return `${storeInfo.currency || '¥'}${Number(val).toFixed(2)}`;
+  }
+
+  // ==================== HERO STYLE SWITCHER + CHAPTER DOCK ====================
+  const heroIframe = $('#hero-live-iframe');
+
+  function resetDockSelection(dockId) {
+    const dock = $(dockId);
+    if (!dock) return;
+    const btns = [...dock.querySelectorAll('.dock-btn')];
+    btns.forEach((b, idx) => {
+      const on = idx === 0;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+  }
+
+  function applyActiveTemplateUI(tpl, { reloadIframe = true } = {}) {
+    activeTemplate = tpl === 'letter' ? 'letter' : 'party';
+    const meta = STYLE_META[activeTemplate];
+    const priceShort = formatShortPrice(getPriceFor(activeTemplate));
+
+    document.documentElement.dataset.activeStyle = activeTemplate;
+    if (document.body) document.body.dataset.activeStyle = activeTemplate;
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta && meta.themeColor) themeMeta.setAttribute('content', meta.themeColor);
+
+    $$('[data-style-switch]').forEach(btn => {
+      const on = btn.dataset.styleSwitch === activeTemplate;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+
+    const eyebrowEl = $('#hero-eyebrow');
+    if (eyebrowEl) eyebrowEl.textContent = meta.eyebrow;
+    const navMarkEl = $('#nav-style-mark');
+    if (navMarkEl) navMarkEl.textContent = meta.navMark;
+
+    $('#hero-title').textContent = meta.title;
+    $('#hero-tagline').textContent = activeTemplate === 'party' && storeInfo.tagline ? storeInfo.tagline : meta.tagline;
+    $('#hero-price-pill').textContent = priceShort;
+    $('#hero-demo-link').href = meta.demoUrl;
+    $('#nav-demo-link').href = meta.demoUrl;
+    $('#chrome-open-link').href = meta.demoUrl;
+    $('#chrome-url-text').textContent = meta.chromeUrl;
+
+    const screenEl = $('#device-screen');
+    if (screenEl) screenEl.classList.toggle('is-widescreen', activeTemplate === 'letter');
+
+    if (reloadIframe && heroIframe && heroIframe.getAttribute('src') !== meta.previewUrl) {
+      heroIframe.setAttribute('src', meta.previewUrl);
+      resetDockSelection('#dock-party');
+      resetDockSelection('#dock-letter');
+    }
+
+    $('#dock-party').hidden = activeTemplate !== 'party';
+    $('#dock-letter').hidden = activeTemplate !== 'letter';
+
+    $('#bento-section-title').textContent = meta.bentoTitle;
+    $('#bento-party').hidden = activeTemplate !== 'party';
+    $('#bento-letter').hidden = activeTemplate !== 'letter';
+
+    $('#plan-card-party').classList.toggle('is-selected', activeTemplate === 'party');
+    $('#plan-card-letter').classList.toggle('is-selected', activeTemplate === 'letter');
+
+    syncModalTemplateUI();
+  }
+
+  function syncModalTemplateUI() {
+    $$('[data-modal-template]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.modalTemplate === activeTemplate);
+    });
+    const fixedPriceText = formatFixedPrice(getPriceFor(activeTemplate));
+    $('#modal-amount').textContent = fixedPriceText;
+    $('#alipay-pay-btn-price').textContent = fixedPriceText;
+  }
+
+  $$('[data-style-switch]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      applyActiveTemplateUI(btn.dataset.styleSwitch, { reloadIframe: true });
+    });
+  });
+
+  [['#plan-card-party', 'party'], ['#plan-card-letter', 'letter']].forEach(([sel, tpl]) => {
+    const card = $(sel);
+    if (!card) return;
+    card.addEventListener('click', e => {
+      if (e.target.closest('button, a')) return;
+      if (activeTemplate !== tpl) applyActiveTemplateUI(tpl, { reloadIframe: true });
+    });
+  });
+
+  $$('#dock-party .dock-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $$('#dock-party .dock-btn').forEach(b => {
+        const on = b === btn;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      if (heroIframe && heroIframe.contentWindow) {
+        heroIframe.contentWindow.postMessage(
+          { type: 'PARTY_SCROLL_TO', section: btn.dataset.jump },
+          location.origin
+        );
+      }
+    });
+  });
+
+  $$('#dock-letter .dock-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $$('#dock-letter .dock-btn').forEach(b => {
+        const on = b === btn;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      if (heroIframe && heroIframe.contentWindow) {
+        heroIframe.contentWindow.postMessage(
+          { type: 'LETTER_JUMP_TO', segId: btn.dataset.jumpLetter },
+          location.origin
+        );
+      }
+    });
+  });
+
+  // ==================== LOAD STORE INFO ====================
+  async function loadStoreInfo() {
+    try {
+      const res = await fetch('/api/store');
+      if (!res.ok) return;
+      storeInfo = await res.json();
+      const partyShort = formatShortPrice(storeInfo.price);
+      const letterShort = formatShortPrice(storeInfo.letterPrice || 59.9);
+      $('#pill-price-party').textContent = partyShort;
+      $('#pill-price-letter').textContent = letterShort;
+      $('#card-price-party').textContent = partyShort;
+      $('#card-btn-price-party').textContent = partyShort;
+      $('#card-price-letter').textContent = letterShort;
+      $('#card-btn-price-letter').textContent = letterShort;
+      $('#modal-tpl-price-party').textContent = partyShort;
+      $('#modal-tpl-price-letter').textContent = letterShort;
+      $('#redeem-sandbox-tip').hidden = !storeInfo.sandboxMode;
+      applyActiveTemplateUI(activeTemplate, { reloadIframe: false });
+      renderChannelQr();
+    } catch {
+      // keep defaults
+    }
+  }
+
+  async function checkExistingToken() {
+    const saved = (localStorage.getItem(TOKEN_KEY) || '').trim();
+    const link = $('#resume-studio-link');
+    if (!saved) {
+      activeValidToken = '';
+      link.hidden = true;
+      return '';
+    }
+    try {
+      const res = await fetch('/api/studio/session', {
+        headers: { 'x-access-token': saved }
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        activeValidToken = saved;
+        link.href = data.studioUrl || (data.template === 'letter' ? `/studio/letter?token=${encodeURIComponent(saved)}` : `/studio?token=${encodeURIComponent(saved)}`);
+        link.hidden = false;
+        return saved;
+      } else {
+        activeValidToken = '';
+        localStorage.removeItem(TOKEN_KEY);
+        link.hidden = true;
+        return '';
+      }
+    } catch {
+      activeValidToken = '';
+      link.hidden = true;
+      return '';
+    }
+  }
+
+  // ==================== CHECKOUT MODAL ====================
+  const modal = $('#checkout-modal');
+
+  function setModalTab(tabName) {
+    $$('.mode-tab').forEach(btn => {
+      const on = btn.dataset.modalTab === tabName;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    $$('.modal-pane').forEach(pane => {
+      pane.classList.toggle('is-active', pane.dataset.modalPane === tabName);
+    });
+  }
+
+  function isAlipayOnlineActive() {
+    return activeChannel === 'alipay' && Boolean(storeInfo.alipayOnline && storeInfo.alipayOnline.enabled);
+  }
+
+  function renderChannelQr() {
+    $$('.channel-btn').forEach(b => b.classList.toggle('is-active', b.dataset.channel === activeChannel));
+
+    const onlineMode = isAlipayOnlineActive();
+    const fixedPriceText = formatFixedPrice(getPriceFor(activeTemplate));
+    $('#modal-amount').textContent = fixedPriceText;
+    $('#alipay-pay-btn-price').textContent = fixedPriceText;
+
+    $('#order-remark-block').hidden = onlineMode;
+    $('#alipay-mode-block').hidden = !onlineMode;
+    $('#alipay-online-stage').hidden = !onlineMode;
+    $('#checkout-qr-view').hidden = onlineMode;
+    $('#sandbox-bar').hidden = onlineMode || !storeInfo.sandboxMode;
+    const preferTip = $('#wechat-prefer-alipay-tip');
+    if (preferTip) {
+      preferTip.hidden = !(activeChannel === 'wechat' && storeInfo.alipayOnline && storeInfo.alipayOnline.enabled);
+    }
+
+    if (onlineMode) {
+      const modeLabel = storeInfo.alipayOnline.mode === 'sandbox' ? '支付宝沙箱收银台' : '支付宝官方收银台';
+      $('#alipay-mode-pill').textContent = modeLabel;
+      const lastOrderId = localStorage.getItem(LAST_ALIPAY_ORDER_KEY);
+      $('#alipay-check-last-btn').hidden = !lastOrderId;
+      return;
+    }
+
+    const qrUrl = activeChannel === 'wechat' ? storeInfo.wechatQrUrl : storeInfo.alipayQrUrl;
+    const hint = activeChannel === 'wechat' ? storeInfo.wechatAccountHint : storeInfo.alipayAccountHint;
+    const img = $('#qr-image');
+    const ph = $('#qr-placeholder');
+
+    $('#modal-merchant-name').textContent = storeInfo.merchantName || 'Kudo(**成)';
+    $('#modal-account-hint').textContent =
+      hint || `请用${activeChannel === 'wechat' ? '微信' : '支付宝'}扫码，并备注上方 6 位口令。`;
+
+    if (qrUrl) {
+      img.src = qrUrl;
+      img.hidden = false;
+      ph.hidden = true;
+    } else {
+      img.removeAttribute('src');
+      img.hidden = true;
+      ph.hidden = false;
+      $('#qr-ph-channel').textContent = activeChannel === 'wechat' ? '微信收款码未上传' : '支付宝收款码未上传';
+    }
+  }
+
+  function cleanupAlipayRedirectState() {
+    if (alipayRedirectOverlay) {
+      alipayRedirectOverlay.remove();
+      alipayRedirectOverlay = null;
+    }
+    const payBtn = $('#alipay-online-pay-btn');
+    if (payBtn) payBtn.disabled = false;
+  }
+
+  window.addEventListener('pageshow', cleanupAlipayRedirectState);
+
+  function submitAlipayFormHtml(paymentHtml) {
+    cleanupAlipayRedirectState();
+    const container = document.createElement('div');
+    container.style.position = 'fixed';
+    container.style.inset = '0';
+    container.style.zIndex = '99999';
+    container.style.background = '#ffffff';
+    container.style.display = 'grid';
+    container.style.placeItems = 'center';
+    container.innerHTML = `<div style="text-align:center;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;color:#1d1d1f"><p style="font-size:16px;font-weight:500;margin:0 0 8px">正在前往支付宝收银台…</p><p style="font-size:13px;color:#6e6e73;margin:0">请勿关闭窗口，即将自动跳转</p></div>${paymentHtml}`;
+    document.body.appendChild(container);
+    alipayRedirectOverlay = container;
+    const form = container.querySelector('form');
+    if (form) {
+      form.submit();
+    } else {
+      cleanupAlipayRedirectState();
+      throw new Error('未能生成有效的支付宝收银台表单，请稍后重试。');
+    }
+  }
+
+  function showWechatWaitingView(order) {
+    $('#checkout-qr-view').hidden = true;
+    $('#checkout-waiting-view').hidden = false;
+    $('#waiting-order-id').textContent = order.orderId;
+    $('#waiting-pay-code').textContent = order.payCode;
+    $('#modal-pay-code').textContent = order.payCode;
+    $('#modal-amount').textContent = `${order.currency || '¥'}${Number(order.amount).toFixed(2)}`;
+    $('#checkout-status-msg').textContent = '';
+    localStorage.setItem(LAST_WECHAT_ORDER_KEY, order.orderId);
+    startPollingOrder(order.orderId);
+  }
+
+  async function ensureOrder() {
+    if (
+      activeOrder &&
+      activeOrder.status === 'pending' &&
+      activeOrder.channel === activeChannel &&
+      (activeOrder.template || 'party') === activeTemplate
+    ) {
+      $('#modal-amount').textContent = `${activeOrder.currency || '¥'}${Number(activeOrder.amount).toFixed(2)}`;
+      $('#modal-pay-code').textContent = activeOrder.payCode;
+      if (activeOrder.proofSubmitted) {
+        showWechatWaitingView(activeOrder);
+      }
+      return activeOrder;
+    }
+    $('#modal-pay-code').textContent = '生成中…';
+    const res = await fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: activeChannel, template: activeTemplate })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || '订单创建失败，请重试');
+    activeOrder = data;
+    $('#modal-amount').textContent = `${activeOrder.currency || '¥'}${Number(activeOrder.amount).toFixed(2)}`;
+    $('#modal-pay-code').textContent = activeOrder.payCode;
+    if (activeOrder.proofSubmitted) {
+      showWechatWaitingView(activeOrder);
+    }
+    return activeOrder;
+  }
+
+  function stopPolling() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  function enterStudioWithToken(token, studioUrl, template) {
+    stopPolling();
+    localStorage.removeItem(LAST_WECHAT_ORDER_KEY);
+    localStorage.setItem(TOKEN_KEY, token);
+    const fallbackUrl = template === 'letter'
+      ? `/studio/letter?token=${encodeURIComponent(token)}`
+      : `/studio?token=${encodeURIComponent(token)}`;
+    location.href = studioUrl || fallbackUrl;
+  }
+
+  function startPollingOrder(orderId) {
+    stopPolling();
+    pollTimer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`);
+        if (res.status === 403 || res.status === 404) {
+          stopPolling();
+          localStorage.removeItem(LAST_WECHAT_ORDER_KEY);
+          return;
+        }
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.status === 'paid' && data.accessToken) {
+          enterStudioWithToken(data.accessToken, data.studioUrl, data.template);
+        } else if (data.status === 'rejected') {
+          stopPolling();
+          localStorage.removeItem(LAST_WECHAT_ORDER_KEY);
+          activeOrder = null;
+          $('#checkout-waiting-view').hidden = true;
+          $('#checkout-qr-view').hidden = false;
+          $('#checkout-status-msg').textContent = data.rejectReason || '未核对到该笔收款，请重试。';
+        }
+      } catch {
+        // retry next tick
+      }
+    }, 2000);
+  }
+
+  function renderSwitchableWechatBanner() {
+    const banner = $('#wechat-switch-banner');
+    if (!banner) return;
+    if (switchableWechatOrder && switchableWechatOrder.accessToken && activeValidToken && activeValidToken !== switchableWechatOrder.accessToken) {
+      banner.hidden = false;
+    } else {
+      banner.hidden = true;
+    }
+  }
+
+  async function recoverPendingWechatOrder() {
+    const savedId = (localStorage.getItem(LAST_WECHAT_ORDER_KEY) || '').trim();
+    let recovered = null;
+    try {
+      if (savedId) {
+        const res = await fetch(`/api/orders/${encodeURIComponent(savedId)}`);
+        if (res.ok) {
+          recovered = await res.json();
+        } else if (res.status === 403 || res.status === 404) {
+          localStorage.removeItem(LAST_WECHAT_ORDER_KEY);
+        }
+      }
+      if (!recovered) {
+        const res = await fetch('/api/orders/latest/wechat');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.order) recovered = data.order;
+        }
+      }
+    } catch {
+      return null;
+    }
+
+    if (!recovered) {
+      switchableWechatOrder = null;
+      renderSwitchableWechatBanner();
+      return null;
+    }
+
+    if (recovered.status === 'paid' && recovered.accessToken) {
+      if (activeValidToken && activeValidToken !== recovered.accessToken) {
+        localStorage.removeItem(LAST_WECHAT_ORDER_KEY);
+        switchableWechatOrder = recovered;
+        renderSwitchableWechatBanner();
+        return recovered;
+      }
+
+      activeValidToken = recovered.accessToken;
+      localStorage.setItem(TOKEN_KEY, recovered.accessToken);
+      const link = $('#resume-studio-link');
+      if (link) {
+        link.href = recovered.studioUrl || `/studio?token=${encodeURIComponent(recovered.accessToken)}`;
+        link.hidden = false;
+      }
+      if (savedId) {
+        enterStudioWithToken(recovered.accessToken, recovered.studioUrl, recovered.template);
+      }
+      return recovered;
+    }
+
+    if (recovered.status === 'pending' && recovered.proofSubmitted) {
+      activeOrder = recovered;
+      localStorage.setItem(LAST_WECHAT_ORDER_KEY, recovered.orderId);
+      startPollingOrder(recovered.orderId);
+      return recovered;
+    }
+
+    if (recovered.status === 'rejected') {
+      localStorage.removeItem(LAST_WECHAT_ORDER_KEY);
+      if (savedId) {
+        $('#checkout-status-msg').textContent = recovered.rejectReason || '未核对到该笔收款，请核对备注码后重试。';
+      }
+    }
+    return null;
+  }
+
+  const switchWechatBtn = $('#switch-wechat-draft-btn');
+  if (switchWechatBtn) {
+    switchWechatBtn.addEventListener('click', () => {
+      if (switchableWechatOrder && switchableWechatOrder.accessToken) {
+        enterStudioWithToken(switchableWechatOrder.accessToken, switchableWechatOrder.studioUrl, switchableWechatOrder.template);
+      }
+    });
+  }
+
+  async function openCheckout(mode = 'pay', forcedTemplate = '') {
+    if (forcedTemplate === 'party' || forcedTemplate === 'letter') {
+      applyActiveTemplateUI(forcedTemplate, { reloadIframe: false });
+    }
+    setModalTab(mode);
+    syncModalTemplateUI();
+    $('#checkout-status-msg').textContent = '';
+    $('#alipay-online-status').textContent = '';
+    $('#redeem-status').textContent = '';
+    $('#checkout-waiting-view').hidden = true;
+
+    if (mode === 'pay') {
+      const pendingWechat = await recoverPendingWechatOrder();
+      if (pendingWechat && pendingWechat.status === 'pending' && pendingWechat.proofSubmitted) {
+        activeChannel = 'wechat';
+        if (pendingWechat.template === 'party' || pendingWechat.template === 'letter') {
+          applyActiveTemplateUI(pendingWechat.template, { reloadIframe: false });
+        }
+        renderChannelQr();
+        showWechatWaitingView(pendingWechat);
+        modal.showModal();
+        return;
+      }
+    }
+
+    renderChannelQr();
+    modal.showModal();
+
+    if (mode === 'pay' && !isAlipayOnlineActive()) {
+      try {
+        await ensureOrder();
+        if (!(activeOrder && activeOrder.proofSubmitted)) {
+          renderChannelQr();
+        }
+      } catch (err) {
+        $('#checkout-status-msg').textContent = err.message;
+      }
+    }
+  }
+
+  $$('[data-open-checkout]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      openCheckout(btn.dataset.openCheckout || 'pay', btn.dataset.template || '');
+    });
+  });
+
+  $$('[data-modal-template]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const nextTpl = btn.dataset.modalTemplate === 'letter' ? 'letter' : 'party';
+      if (nextTpl === activeTemplate) return;
+      applyActiveTemplateUI(nextTpl, { reloadIframe: false });
+      $('#checkout-waiting-view').hidden = true;
+      renderChannelQr();
+      if (!isAlipayOnlineActive()) {
+        try {
+          await ensureOrder();
+          if (!(activeOrder && activeOrder.proofSubmitted)) {
+            renderChannelQr();
+          }
+        } catch (err) {
+          $('#checkout-status-msg').textContent = err.message;
+        }
+      }
+    });
+  });
+
+  $$('.mode-tab').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const tab = btn.dataset.modalTab;
+      setModalTab(tab);
+      if (tab === 'pay' && !isAlipayOnlineActive()) {
+        try {
+          await ensureOrder();
+          renderChannelQr();
+        } catch (err) {
+          $('#checkout-status-msg').textContent = err.message;
+        }
+      }
+    });
+  });
+
+  $$('.channel-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      activeChannel = btn.dataset.channel;
+      $('#checkout-waiting-view').hidden = true;
+      renderChannelQr();
+      if (!isAlipayOnlineActive()) {
+        try {
+          await ensureOrder();
+          if (!(activeOrder && activeOrder.proofSubmitted)) {
+            renderChannelQr();
+          }
+        } catch (err) {
+          $('#checkout-status-msg').textContent = err.message;
+        }
+      }
+    });
+  });
+
+  $('#alipay-online-pay-btn').addEventListener('click', async () => {
+    const btn = $('#alipay-online-pay-btn');
+    const statusEl = $('#alipay-online-status');
+    btn.disabled = true;
+    statusEl.textContent = '正在创建支付宝订单…';
+    try {
+      const previousOrderId = localStorage.getItem(LAST_ALIPAY_ORDER_KEY) || '';
+      const checkoutKey = getOrCreateAlipayCheckoutKey(activeTemplate);
+      const res = await fetch('/api/alipay/page-pay', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ previousOrderId, checkoutKey, template: activeTemplate })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '创建支付宝支付订单失败');
+
+      if (data.alreadyPaid && data.accessToken) {
+        localStorage.removeItem(LAST_ALIPAY_ORDER_KEY);
+        sessionStorage.removeItem(`${ALIPAY_CHECKOUT_KEY}_${activeTemplate}`);
+        enterStudioWithToken(data.accessToken, data.studioUrl, data.template);
+        return;
+      }
+
+      if (data.orderId) {
+        localStorage.setItem(LAST_ALIPAY_ORDER_KEY, data.orderId);
+        $('#alipay-check-last-btn').hidden = false;
+      }
+      if (!data.paymentHtml) {
+        throw new Error('服务端未返回支付表单，请检查支付宝配置。');
+      }
+      statusEl.textContent = '正在跳转支付宝收银台…';
+      modal.close();
+      submitAlipayFormHtml(data.paymentHtml);
+    } catch (err) {
+      statusEl.textContent = err.message;
+      btn.disabled = false;
+    }
+  });
+
+  $('#alipay-check-last-btn').addEventListener('click', async () => {
+    const lastOrderId = localStorage.getItem(LAST_ALIPAY_ORDER_KEY);
+    const statusEl = $('#alipay-online-status');
+    if (!lastOrderId) return;
+    const btn = $('#alipay-check-last-btn');
+    btn.disabled = true;
+    statusEl.textContent = '正在向支付宝服务端查询订单状态…';
+    try {
+      const res = await fetch(`/api/alipay/orders/${encodeURIComponent(lastOrderId)}/query`);
+      const data = await res.json();
+      if (res.status === 403 || res.status === 404) {
+        localStorage.removeItem(LAST_ALIPAY_ORDER_KEY);
+        btn.hidden = true;
+        statusEl.textContent = '未找到可查询的历史订单，请直接点击上方按钮重新发起支付宝付款。';
+        return;
+      }
+      if (!res.ok) throw new Error(data.error || '查询失败');
+      if (data.accessToken && (data.status === 'paid' || data.status === 'partial_refunded' || data.entitlementActive)) {
+        localStorage.removeItem(LAST_ALIPAY_ORDER_KEY);
+        sessionStorage.removeItem(`${ALIPAY_CHECKOUT_KEY}_party`);
+        sessionStorage.removeItem(`${ALIPAY_CHECKOUT_KEY}_letter`);
+        enterStudioWithToken(data.accessToken, data.studioUrl, data.template);
+        return;
+      }
+      if (data.status === 'refunded' || data.businessState === 'REFUNDED') {
+        localStorage.removeItem(LAST_ALIPAY_ORDER_KEY);
+        btn.hidden = true;
+        statusEl.textContent = '上一笔订单已全额退款并作废，如需定制请重新发起付款。';
+      } else if (data.businessState === 'CLOSED' || data.status === 'closed') {
+        localStorage.removeItem(LAST_ALIPAY_ORDER_KEY);
+        btn.hidden = true;
+        statusEl.textContent = '上一笔订单已关闭，请点击上方按钮重新发起支付宝付款。';
+      } else {
+        statusEl.textContent = '暂未查询到付款成功记录，若刚完成付款请几秒后再试。';
+      }
+    } catch (err) {
+      statusEl.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('#checkout-close').addEventListener('click', () => modal.close());
+  modal.addEventListener('close', () => {
+    if (!localStorage.getItem(LAST_WECHAT_ORDER_KEY)) {
+      stopPolling();
+    }
+  });
+  modal.addEventListener('click', e => {
+    if (e.target === modal) modal.close();
+  });
+
+  $('#copy-pay-code').addEventListener('click', async () => {
+    if (!activeOrder) return;
+    try {
+      await navigator.clipboard.writeText(activeOrder.payCode);
+      $('#copy-pay-code').textContent = '已复制';
+      setTimeout(() => { $('#copy-pay-code').textContent = '复制'; }, 1500);
+    } catch {
+      $('#checkout-status-msg').textContent = `备注码：${activeOrder.payCode}`;
+    }
+  });
+
+  $('#submit-proof-btn').addEventListener('click', async () => {
+    const btn = $('#submit-proof-btn');
+    btn.disabled = true;
+    $('#checkout-status-msg').textContent = '提交中…';
+    try {
+      const order = await ensureOrder();
+      const fd = new FormData();
+      fd.append('channel', activeChannel);
+      fd.append('buyerNote', $('#buyer-note-input').value.trim());
+      const file = $('#proof-file-input').files[0];
+      if (file) fd.append('proofImage', file);
+
+      const res = await fetch(`/api/orders/${encodeURIComponent(order.orderId)}/submit-proof`, {
+        method: 'POST',
+        body: fd
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '提交失败');
+
+      if (data.status === 'paid' && data.accessToken) {
+        enterStudioWithToken(data.accessToken, data.studioUrl, data.template);
+        return;
+      }
+      order.proofSubmitted = true;
+      showWechatWaitingView(order);
+    } catch (err) {
+      $('#checkout-status-msg').textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('#back-to-qr-btn').addEventListener('click', () => {
+    stopPolling();
+    $('#checkout-waiting-view').hidden = true;
+    $('#checkout-qr-view').hidden = false;
+  });
+
+  $('#simulate-pay-btn').addEventListener('click', async () => {
+    const btn = $('#simulate-pay-btn');
+    btn.disabled = true;
+    btn.textContent = '正在解锁…';
+    try {
+      const order = await ensureOrder();
+      const res = await fetch(`/api/orders/${encodeURIComponent(order.orderId)}/simulate-pay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '模拟付款失败');
+      enterStudioWithToken(data.accessToken, data.studioUrl, data.template);
+    } catch (err) {
+      $('#checkout-status-msg').textContent = err.message;
+      btn.disabled = false;
+      btn.textContent = '模拟付款成功 →';
+    }
+  });
+
+  const switchToAlipayBtn = $('#switch-to-alipay-btn');
+  if (switchToAlipayBtn) {
+    switchToAlipayBtn.addEventListener('click', () => {
+      activeChannel = 'alipay';
+      $('#checkout-waiting-view').hidden = true;
+      renderChannelQr();
+    });
+  }
+
+  $('#redeem-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const code = $('#redeem-input').value.trim();
+    if (!code) return;
+    const btn = $('#redeem-submit-btn');
+    btn.disabled = true;
+    $('#redeem-status').textContent = '校验中…';
+    try {
+      const res = await fetch('/api/redeem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '解锁失败');
+      $('#redeem-status').textContent = '解锁成功，正在进入对应配置台…';
+      setTimeout(() => enterStudioWithToken(data.accessToken, data.studioUrl, data.template), 360);
+    } catch (err) {
+      $('#redeem-status').textContent = err.message;
+      btn.disabled = false;
+    }
+  });
+
+  const initParams = new URLSearchParams(location.search);
+  const styleParam = initParams.get('style');
+  if (styleParam === 'letter' || styleParam === 'party') {
+    applyActiveTemplateUI(styleParam, { reloadIframe: true });
+  } else {
+    applyActiveTemplateUI('party', { reloadIframe: false });
+  }
+
+  loadStoreInfo().then(() => {
+    const checkoutParam = initParams.get('checkout');
+    if (checkoutParam === 'pay' || checkoutParam === 'redeem') {
+      openCheckout(checkoutParam, styleParam === 'letter' ? 'letter' : '');
+      history.replaceState(null, '', location.pathname);
+    }
+  });
+  checkExistingToken().then(() => recoverPendingWechatOrder());
+})();
