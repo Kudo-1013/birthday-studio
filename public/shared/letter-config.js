@@ -78,7 +78,17 @@
       door: '',
       card: '',
       media: {},
-      bgm: { mode: 'default', url: '', title: '', volume: 0.25 }
+      bgm: { mode: 'default', url: '', title: '', volume: 0.25 },
+      access: {
+        unlockAt: '',
+        lockTitle: '',
+        lockHint: '',
+        passcodeEnabled: false,
+        passcode: '',
+        passcodeHint: '',
+        replyEnabled: true,
+        replyPrompt: ''
+      }
     };
   }
 
@@ -226,6 +236,7 @@
     const card = cleanText(src.card, 120);
     const media = normalizeMedia(src.media);
     const bgm = normalizeBgm(src.bgm);
+    const access = normalizeAccess(src.access);
 
     return {
       age,
@@ -242,7 +253,32 @@
       door,
       card,
       media,
-      bgm
+      bgm,
+      access
+    };
+  }
+
+  function normalizeAccess(raw) {
+    const a = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    let unlockAt = '';
+    if (typeof a.unlockAt === 'string' && a.unlockAt.trim()) {
+      const parsed = new Date(a.unlockAt.trim());
+      if (!Number.isNaN(parsed.getTime())) {
+        unlockAt = parsed.toISOString();
+      }
+    }
+    const rawCode = typeof a.passcode === 'string' ? a.passcode.trim().replace(/\s+/g, '') : '';
+    const passcode = Array.from(rawCode).slice(0, 8).join('');
+    const passcodeEnabled = Boolean(a.passcodeEnabled) && passcode.length > 0;
+    return {
+      unlockAt,
+      lockTitle: cleanText(a.lockTitle, 60).trim(),
+      lockHint: cleanText(a.lockHint, 160).trim(),
+      passcodeEnabled,
+      passcode: passcodeEnabled ? passcode : '',
+      passcodeHint: cleanText(a.passcodeHint, 80).trim(),
+      replyEnabled: a.replyEnabled !== false,
+      replyPrompt: cleanText(a.replyPrompt, 120).trim()
     };
   }
 

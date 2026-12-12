@@ -217,6 +217,158 @@
     shell.style.transform = `scale(${scale})`;
   }
 
+  function isoToLocalInputValue(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function localInputValueToIso(val) {
+    if (!val || typeof val !== 'string') return '';
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toISOString();
+  }
+
+  function ensureAccessConfig() {
+    if (!config.access || typeof config.access !== 'object') {
+      config.access = {
+        unlockAt: '',
+        lockTitle: '这份生日惊喜正在路上',
+        lockHint: '时间一到，礼物就会为你亮起',
+        passcodeEnabled: false,
+        passcode: '',
+        passcodeHint: '',
+        replyEnabled: true,
+        replyPrompt: '看完这份礼物，有什么想对我说的话吗？'
+      };
+    }
+    return config.access;
+  }
+
+  function formatReplyTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleString('zh-CN', { hour12: false });
+  }
+
+  function renderRepliesInto(listSel, countSel) {
+    const listEl = $(listSel);
+    const countEl = $(countSel);
+    const replies = Array.isArray(sessionMeta.replies) ? sessionMeta.replies : [];
+    if (countEl) countEl.textContent = `(${replies.length})`;
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    if (!replies.length) {
+      const empty = document.createElement('p');
+      empty.className = 'sx-inbox-empty';
+      empty.textContent = sessionMeta.published
+        ? '还没有收到寿星回信，等 TA 打开专属网址并留言后点击刷新即可查看。'
+        : '发布专属网址后，寿星在页尾写下的回信会实时汇总到这里。';
+      listEl.appendChild(empty);
+      return;
+    }
+    replies.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'sx-inbox-item';
+
+      const head = document.createElement('div');
+      head.className = 'sx-inbox-item-head';
+
+      const author = document.createElement('span');
+      author.className = 'sx-inbox-author';
+      author.textContent = item.author || '寿星';
+
+      const time = document.createElement('span');
+      time.className = 'sx-inbox-time';
+      time.textContent = formatReplyTime(item.createdAt);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'sx-inbox-del';
+      delBtn.textContent = '删除';
+      delBtn.addEventListener('click', async () => {
+        if (!accessToken || !item.id) return;
+        delBtn.disabled = true;
+        try {
+          const res = await fetch(`/api/studio/replies/${encodeURIComponent(item.id)}`, {
+            method: 'DELETE',
+            headers: { 'x-access-token': accessToken }
+          });
+          if (res.ok) {
+            sessionMeta.replies = (sessionMeta.replies || []).filter(r => r.id !== item.id);
+            renderAllRepliesBoxes();
+          } else {
+            delBtn.disabled = false;
+          }
+        } catch {
+          delBtn.disabled = false;
+        }
+      });
+
+      head.append(author, time, delBtn);
+
+      const msg = document.createElement('p');
+      msg.className = 'sx-inbox-msg';
+      msg.textContent = item.message || '';
+
+      card.append(head, msg);
+      listEl.appendChild(card);
+    });
+  }
+
+  function renderAllRepliesBoxes() {
+    renderRepliesInto('#studio-replies-list', '#studio-replies-count');
+    renderRepliesInto('#locked-replies-list', '#locked-replies-count');
+  }
+
+  async function refreshStudioReplies(btnEl) {
+    if (!accessToken) return;
+    const oldText = btnEl ? btnEl.textContent : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = '刷新中…';
+    }
+    try {
+      const res = await fetch('/api/studio/replies', {
+        headers: { 'x-access-token': accessToken }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.replies)) {
+        sessionMeta.replies = data.replies;
+        renderAllRepliesBoxes();
+      }
+    } catch {
+      // ignore network error
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = oldText;
+      }
+    }
+  }
+
+  function openPartyPosterModal() {
+    if (!window.SiteExtras || typeof window.SiteExtras.openPosterModal !== 'function') return;
+    const access = ensureAccessConfig();
+    const firstPhoto = (config.filmPhotos || []).find(p => p && p.src && !p._uploading);
+    window.SiteExtras.openPosterModal({
+      template: 'party',
+      recipient: config.recipient || '',
+      sender: config.sender || '',
+      subtitle: config.cardWishLine1 || config.finaleSubtext || '愿你新的一岁，被温柔与好运紧紧包围',
+      shareUrl: sessionMeta.publishedUrl || '',
+      qrDataUrl: sessionMeta.qrDataUrl || '',
+      coverUrl: firstPhoto ? firstPhoto.src : '',
+      unlockAt: access.unlockAt || '',
+      passcodeEnabled: Boolean(access.passcodeEnabled && access.passcode),
+      passcodeHint: access.passcodeHint || ''
+    });
+  }
+
   function showLockedPublishedView(meta) {
     $('#gate-screen').hidden = true;
     $('#studio-app').hidden = true;
@@ -228,12 +380,14 @@
     const descEl = $('#published-desc');
     const deliveryGrid = $('#locked-delivery-grid');
     const takedownBox = $('#locked-takedown-box');
+    const repliesBox = $('#locked-replies-box');
 
     if (isTakenDown) {
       if (checkEl) checkEl.textContent = '!';
       if (titleEl) titleEl.textContent = '该专属生日网址已下架';
       if (descEl) descEl.textContent = '该定制页面已由商家下架并停止对外访问；原专属后缀已永久保留停用，不会分配给其他用户。';
       if (deliveryGrid) deliveryGrid.hidden = true;
+      if (repliesBox) repliesBox.hidden = true;
       if (takedownBox) {
         takedownBox.hidden = false;
         const td = meta.takenDownAt ? new Date(meta.takenDownAt) : null;
@@ -245,9 +399,13 @@
 
     if (checkEl) checkEl.textContent = '✓';
     if (titleEl) titleEl.textContent = '专属生日网站已正式发布';
-    if (descEl) descEl.textContent = '本次定制的 2 次正式发布机会已全部使用，内容已锁定保护，无法再次修改。你可以随时在此复制网址或下载二维码。';
+    if (descEl) descEl.textContent = '本次定制的 2 次正式发布机会已全部使用，内容已锁定保护，无法再次修改。你可以随时在此复制网址、下载海报或查收寿星回信。';
     if (deliveryGrid) deliveryGrid.hidden = false;
     if (takedownBox) takedownBox.hidden = true;
+    if (repliesBox) {
+      repliesBox.hidden = false;
+      renderAllRepliesBoxes();
+    }
 
     $('#locked-full-url').value = meta.publishedUrl || '';
     $('#locked-visit-url').href = meta.publishedUrl || '#';
@@ -486,6 +644,30 @@
     } else {
       letterThumb.hidden = true;
     }
+
+    // Access gate & recipient replies
+    const access = ensureAccessConfig();
+    const unlockAtEl = $('#access-unlock-at');
+    if (unlockAtEl) unlockAtEl.value = isoToLocalInputValue(access.unlockAt);
+    const lockTitleEl = $('#access-lock-title');
+    if (lockTitleEl) lockTitleEl.value = access.lockTitle || '';
+    const lockHintEl = $('#access-lock-hint');
+    if (lockHintEl) lockHintEl.value = access.lockHint || '';
+    const passEnabledEl = $('#access-passcode-enabled');
+    if (passEnabledEl) passEnabledEl.checked = Boolean(access.passcodeEnabled);
+    const passFieldsEl = $('#access-passcode-fields');
+    if (passFieldsEl) passFieldsEl.hidden = !access.passcodeEnabled;
+    const passInputEl = $('#access-passcode');
+    if (passInputEl) passInputEl.value = access.passcode || '';
+    const passHintEl = $('#access-passcode-hint');
+    if (passHintEl) passHintEl.value = access.passcodeHint || '';
+    const replyEnabledEl = $('#access-reply-enabled');
+    if (replyEnabledEl) replyEnabledEl.checked = access.replyEnabled !== false;
+    const replyPromptWrap = $('#access-reply-prompt-wrap');
+    if (replyPromptWrap) replyPromptWrap.hidden = access.replyEnabled === false;
+    const replyPromptEl = $('#access-reply-prompt');
+    if (replyPromptEl) replyPromptEl.value = access.replyPrompt || '';
+    renderAllRepliesBoxes();
   }
 
   function updateBgmPlayer() {
@@ -918,6 +1100,94 @@
     }
   });
 
+  // Access gate, replies & poster buttons
+  const accessUnlockAt = $('#access-unlock-at');
+  if (accessUnlockAt) {
+    accessUnlockAt.addEventListener('change', () => {
+      ensureAccessConfig().unlockAt = localInputValueToIso(accessUnlockAt.value);
+      scheduleSave();
+    });
+  }
+  const clearUnlockBtn = $('#access-clear-unlock');
+  if (clearUnlockBtn) {
+    clearUnlockBtn.addEventListener('click', () => {
+      ensureAccessConfig().unlockAt = '';
+      if (accessUnlockAt) accessUnlockAt.value = '';
+      scheduleSave();
+    });
+  }
+  const accessLockTitle = $('#access-lock-title');
+  if (accessLockTitle) {
+    accessLockTitle.addEventListener('input', () => {
+      ensureAccessConfig().lockTitle = accessLockTitle.value;
+      scheduleSave();
+    });
+  }
+  const accessLockHint = $('#access-lock-hint');
+  if (accessLockHint) {
+    accessLockHint.addEventListener('input', () => {
+      ensureAccessConfig().lockHint = accessLockHint.value;
+      scheduleSave();
+    });
+  }
+  const accessPassEnabled = $('#access-passcode-enabled');
+  if (accessPassEnabled) {
+    accessPassEnabled.addEventListener('change', () => {
+      ensureAccessConfig().passcodeEnabled = accessPassEnabled.checked;
+      const box = $('#access-passcode-fields');
+      if (box) box.hidden = !accessPassEnabled.checked;
+      scheduleSave();
+    });
+  }
+  const accessPassInput = $('#access-passcode');
+  if (accessPassInput) {
+    accessPassInput.addEventListener('input', () => {
+      const cleaned = accessPassInput.value.replace(/[^0-9a-zA-Z]/g, '').slice(0, 8);
+      if (cleaned !== accessPassInput.value) accessPassInput.value = cleaned;
+      ensureAccessConfig().passcode = cleaned;
+      scheduleSave();
+    });
+  }
+  const accessPassHint = $('#access-passcode-hint');
+  if (accessPassHint) {
+    accessPassHint.addEventListener('input', () => {
+      ensureAccessConfig().passcodeHint = accessPassHint.value;
+      scheduleSave();
+    });
+  }
+  const accessReplyEnabled = $('#access-reply-enabled');
+  if (accessReplyEnabled) {
+    accessReplyEnabled.addEventListener('change', () => {
+      ensureAccessConfig().replyEnabled = accessReplyEnabled.checked;
+      const wrap = $('#access-reply-prompt-wrap');
+      if (wrap) wrap.hidden = !accessReplyEnabled.checked;
+      scheduleSave();
+    });
+  }
+  const accessReplyPrompt = $('#access-reply-prompt');
+  if (accessReplyPrompt) {
+    accessReplyPrompt.addEventListener('input', () => {
+      ensureAccessConfig().replyPrompt = accessReplyPrompt.value;
+      scheduleSave();
+    });
+  }
+  const studioRefreshReplies = $('#studio-refresh-replies');
+  if (studioRefreshReplies) {
+    studioRefreshReplies.addEventListener('click', () => refreshStudioReplies(studioRefreshReplies));
+  }
+  const lockedRefreshReplies = $('#locked-refresh-replies');
+  if (lockedRefreshReplies) {
+    lockedRefreshReplies.addEventListener('click', () => refreshStudioReplies(lockedRefreshReplies));
+  }
+  const resultPosterBtn = $('#result-poster-btn');
+  if (resultPosterBtn) {
+    resultPosterBtn.addEventListener('click', openPartyPosterModal);
+  }
+  const lockedPosterBtn = $('#locked-poster-btn');
+  if (lockedPosterBtn) {
+    lockedPosterBtn.addEventListener('click', openPartyPosterModal);
+  }
+
   // Reset default
   $('#reset-default-btn').addEventListener('click', () => {
     if (!confirm('确定将当前所有文案、气球、胶卷和信件恢复为默认示例内容吗？')) return;
@@ -1109,6 +1379,7 @@
       if (!res.ok) throw new Error(data.error || '发布失败');
 
       sessionMeta = {
+        ...sessionMeta,
         published: true,
         publishCount: Number(data.publishCount || (Number(sessionMeta.publishCount || 0) + 1)),
         maxPublishes: Number(data.maxPublishes || 2),
@@ -1251,7 +1522,8 @@
         slug: data.slug || '',
         publishedUrl: data.publishedUrl || '',
         qrDataUrl: data.qrDataUrl || '',
-        publishedAt: data.publishedAt || null
+        publishedAt: data.publishedAt || null,
+        replies: Array.isArray(data.replies) ? data.replies : []
       };
 
       if (isLocked() && (sessionMeta.publishedUrl || sessionMeta.takenDown)) {

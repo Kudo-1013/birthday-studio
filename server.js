@@ -237,6 +237,192 @@ const trustProxySetting = parseTrustProxySetting(getConfigVar('TRUST_PROXY', '')
 app.set('trust proxy', trustProxySetting);
 const trustProxyEnabled = trustProxySetting !== false;
 
+function timingSafeEqualText(a, b) {
+  const strA = String(a || '');
+  const strB = String(b || '');
+  if (!strA || !strB) return false;
+  const hashA = crypto.createHash('sha256').update(strA).digest();
+  const hashB = crypto.createHash('sha256').update(strB).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function createRateLimiter({ windowMs, max, maxKeys = 2000, message = '操作过于频繁，请稍后再试。' }) {
+  const buckets = new Map();
+  return (req, res, next) => {
+    const key = getClientIp(req);
+    const now = Date.now();
+    let rec = buckets.get(key);
+    if (!rec || now - rec.firstAt >= windowMs) {
+      if (buckets.size >= maxKeys) {
+        for (const [k, v] of buckets.entries()) {
+          if (now - v.firstAt >= windowMs || buckets.size >= maxKeys) {
+            buckets.delete(k);
+            if (buckets.size < maxKeys * 0.8) break;
+          }
+        }
+      }
+      rec = { count: 1, firstAt: now };
+      buckets.set(key, rec);
+      return next();
+    }
+    rec.count += 1;
+    if (rec.count > max) {
+      const waitMin = Math.max(1, Math.ceil((windowMs - (now - rec.firstAt)) / 60000));
+      return res.status(429).json({ error: message.replace('{waitMin}', String(waitMin)) });
+    }
+    return next();
+  };
+}
+
+function requireSameOriginIfPresent(req, res, next) {
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  if (!originHeader) return next();
+  try {
+    const parsedOrigin = new URL(originHeader).origin;
+    const allowed = new Set();
+    const canonical = getOrigin(req);
+    if (canonical) allowed.add(new URL(canonical).origin);
+    const host = req.get('host');
+    if (host) {
+      allowed.add(`${req.protocol || 'http'}://${host}`);
+      allowed.add(`https://${host}`);
+      allowed.add(`http://${host}`);
+    }
+    if (allowed.has(parsedOrigin)) return next();
+  } catch {
+    // Malformed Origin header falls through to 403
+  }
+  return res.status(403).json({ error: '跨站请求已被拦截，请从本站页面正常发起操作。' });
+}
+
+const orderCreateLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 30,
+  message: '下单请求过于频繁，请约 {waitMin} 分钟后再试。'
+});
+const alipayQueryLimiter = createRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  max: 120,
+  message: '查询过于频繁，请稍后再试。'
+});
+const alipayActionLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 30,
+  message: '操作过于频繁，请约 {waitMin} 分钟后再试。'
+});
+const alipayReturnLimiter = createRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  max: 60,
+  message: '验证请求过于频繁，请稍后再试。'
+});
+const feedbackLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  message: '反馈提交过于频繁，请约 {waitMin} 分钟后再试。'
+});
+const orderRecoverLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  message: '订单找回查询过于频繁，请约 {waitMin} 分钟后再试。'
+});
+const siteUnlockLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 15,
+  message: '口令尝试次数过多，请约 {waitMin} 分钟后再试。'
+});
+const siteReplyLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  message: '留言提交过于频繁，请约 {waitMin} 分钟后再试。'
+});
+
+const SITE_UNLOCK_SECRET =
+  String(getConfigVar('SESSION_SECRET', '') || '').trim() || crypto.randomBytes(32).toString('hex');
+
+function hashPasscodeFingerprint(passcode) {
+  return crypto
+    .createHmac('sha256', SITE_UNLOCK_SECRET)
+    .update(String(passcode || '').trim().toLowerCase())
+    .digest('hex')
+    .slice(0, 16);
+}
+
+function signSiteUnlockToken(slug, passcode) {
+  const exp = Date.now() + 24 * 60 * 60 * 1000;
+  const fp = hashPasscodeFingerprint(passcode);
+  const payload = `${slug}.${fp}.${exp}`;
+  const sig = crypto.createHmac('sha256', SITE_UNLOCK_SECRET).update(payload).digest('hex');
+  return `${payload}.${sig}`;
+}
+
+function verifySiteUnlockToken(token, slug, passcode) {
+  if (typeof token !== 'string' || !token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 4) return false;
+  const [tSlug, tFp, tExp, tSig] = parts;
+  if (tSlug !== slug) return false;
+  const expMs = Number(tExp);
+  if (!Number.isFinite(expMs) || expMs < Date.now()) return false;
+  if (!timingSafeEqualText(tFp, hashPasscodeFingerprint(passcode))) return false;
+  const expectedSig = crypto
+    .createHmac('sha256', SITE_UNLOCK_SECRET)
+    .update(`${tSlug}.${tFp}.${tExp}`)
+    .digest('hex');
+  return timingSafeEqualText(tSig, expectedSig);
+}
+
+function sanitizePublicSiteConfig(config) {
+  if (!config || typeof config !== 'object') return config;
+  const access = config.access && typeof config.access === 'object' ? { ...config.access } : {};
+  delete access.passcode;
+  return { ...config, access };
+}
+
+function getRecipientDisplayName(template, config) {
+  if (!config || typeof config !== 'object') return '';
+  if (template === 'letter') {
+    return (config.bp && typeof config.bp.a === 'string' ? config.bp.a.trim() : '');
+  }
+  return typeof config.recipient === 'string' ? config.recipient.trim() : '';
+}
+
+function evaluateSiteLock(template, config) {
+  const access = config && config.access && typeof config.access === 'object' ? config.access : {};
+  const recipientName = getRecipientDisplayName(template, config);
+  if (access.unlockAt) {
+    const targetMs = Date.parse(access.unlockAt);
+    if (Number.isFinite(targetMs) && targetMs > Date.now()) {
+      return {
+        locked: true,
+        lockType: 'scheduled',
+        unlockAt: access.unlockAt,
+        serverNow: new Date().toISOString(),
+        lockTitle: access.lockTitle || '',
+        lockHint: access.lockHint || '',
+        recipientName
+      };
+    }
+  }
+  if (access.passcodeEnabled && access.passcode) {
+    return {
+      locked: true,
+      lockType: 'passcode',
+      lockTitle: access.lockTitle || '',
+      passcodeHint: access.passcodeHint || '',
+      recipientName
+    };
+  }
+  return { locked: false };
+}
+
+// Baseline security headers (keep microphone enabled for candle blowing and allow preview framing)
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), geolocation=()');
+  next();
+});
+
 // Ensure persistent store is initialized and synced across Netlify instances for every dynamic route
 app.use(async (req, _res, next) => {
   try {
@@ -725,7 +911,21 @@ app.get('/qr/:filename', async (req, res, next) => {
     return next(err);
   }
 });
-app.use(express.static(PUBLIC_DIR, { index: false, dotfiles: 'allow' }));
+app.use(express.static(PUBLIC_DIR, {
+  index: false,
+  dotfiles: 'allow',
+  setHeaders(res, filePath) {
+    const rel = path.relative(PUBLIC_DIR, filePath).replace(/\\/g, '/');
+    if (rel.startsWith('assets/') || /^bgm[^/]*\.mp3$/i.test(rel)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('Netlify-CDN-Cache-Control', 'public, max-age=31536000, immutable, durable');
+    } else if (/\.(?:css|js|json)$/i.test(rel)) {
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    } else if (/\.html$/i.test(rel)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  }
+}));
 
 function sendPublicPage(res, filename) {
   res.sendFile(filename, { root: PUBLIC_DIR, dotfiles: 'allow' });
@@ -969,6 +1169,11 @@ async function queryAndSyncAlipayOrder(orderOrId) {
   const currentOrder = getDb().orders.find(o => o.orderId === orderId);
   if (!currentOrder) throw new Error('支付宝订单不存在。');
 
+  const activeCfg = alipay.loadActiveAlipayConfig();
+  if (currentOrder.alipayMode && activeCfg.mode && currentOrder.alipayMode !== activeCfg.mode) {
+    throw new Error('该订单所属的支付宝环境与当前运行模式不一致，已拒绝跨环境同步。');
+  }
+
   pendingQueryAttempts.set(orderId, (pendingQueryAttempts.get(orderId) || 0) + 1);
 
   const q = await alipay.queryTrade({
@@ -1139,16 +1344,16 @@ async function executeAlipayPagePay(req, browserId) {
   const template = normalizeTemplate(req.body?.template);
   const currentAmount = getPriceForTemplate(db.settings, template);
   const subjectText = template === 'letter'
-    ? '给你的一封信·专属生日网站定制通行证'
-    : '奶油手账派对·专属生日网站定制通行证';
+    ? '岁岁信笺·专属生日网站定制通行证'
+    : '星愿派对·专属生日网站定制通行证';
   const prevOrderId = typeof req.body?.previousOrderId === 'string' ? req.body.previousOrderId.trim() : '';
   const checkoutKey = typeof req.body?.checkoutKey === 'string' ? req.body.checkoutKey.trim().slice(0, 80) : '';
 
   const buildReusableOrderResponse = existingOrder => {
     const existingTpl = normalizeTemplate(existingOrder.template);
     const existingSubject = existingTpl === 'letter'
-      ? '给你的一封信·专属生日网站定制通行证'
-      : '奶油手账派对·专属生日网站定制通行证';
+      ? '岁岁信笺·专属生日网站定制通行证'
+      : '星愿派对·专属生日网站定制通行证';
     const payForm = alipay.createPagePayForm({
       outTradeNo: existingOrder.orderId,
       totalAmount: existingOrder.amount,
@@ -1198,7 +1403,11 @@ async function executeAlipayPagePay(req, browserId) {
           }
         };
       }
-      if (byKey.status === 'pending' && Number(byKey.amount) === currentAmount) {
+      if (
+        byKey.status === 'pending'
+        && Number(byKey.amount) === currentAmount
+        && (!byKey.expiresAt || new Date(byKey.expiresAt).getTime() > Date.now())
+      ) {
         return buildReusableOrderResponse(byKey);
       }
     }
@@ -1441,7 +1650,7 @@ async function executeAlipayPagePay(req, browserId) {
 }
 
 // 1. Alipay WebPay Checkout (alipay.trade.page.pay, PC + H5 unified)
-app.post('/api/alipay/page-pay', async (req, res) => {
+app.post('/api/alipay/page-pay', requireSameOriginIfPresent, orderCreateLimiter, async (req, res) => {
   try {
     const browserId = ensureBrowserCookie(req, res);
     const flightKey = `${browserId}:${normalizeTemplate(req.body?.template)}`;
@@ -1465,7 +1674,7 @@ app.post('/api/alipay/page-pay', async (req, res) => {
 });
 
 // 2. Alipay Sync Return Verification (verifies signature or owning browser session, NEVER trusts return params as payment proof)
-app.post('/api/alipay/return/verify', async (req, res) => {
+app.post('/api/alipay/return/verify', requireSameOriginIfPresent, alipayReturnLimiter, async (req, res) => {
   const params = req.body && req.body.params && typeof req.body.params === 'object' ? req.body.params : {};
   const outTradeNo = String(params.out_trade_no || '').trim();
   if (!outTradeNo) {
@@ -1560,7 +1769,7 @@ app.post('/api/alipay/return/verify', async (req, res) => {
 });
 
 // 3. Alipay Trade Query (alipay.trade.query)
-app.get('/api/alipay/orders/:orderId/query', async (req, res) => {
+app.get('/api/alipay/orders/:orderId/query', alipayQueryLimiter, async (req, res) => {
   const order = getDb().orders.find(o => o.orderId === req.params.orderId && o.channel === 'alipay-webpay');
   if (!order) return res.status(404).json({ error: '支付宝订单不存在。' });
   if (!canAccessOrder(req, order)) {
@@ -1606,7 +1815,7 @@ app.get('/api/alipay/orders/:orderId/query', async (req, res) => {
 });
 
 // 4. Alipay Trade Close (alipay.trade.close - unpaid orders only)
-app.post('/api/alipay/orders/:orderId/close', async (req, res) => {
+app.post('/api/alipay/orders/:orderId/close', requireSameOriginIfPresent, alipayActionLimiter, async (req, res) => {
   const order = getDb().orders.find(o => o.orderId === req.params.orderId && o.channel === 'alipay-webpay');
   if (!order) return res.status(404).json({ error: '支付宝订单不存在。' });
   if (!canAccessOrder(req, order)) {
@@ -1930,7 +2139,7 @@ app.get('/api/admin/alipay/orders/:orderId/refund-query', requireAdmin, async (r
   }
 });
 
-app.post('/api/orders', async (req, res) => {
+app.post('/api/orders', requireSameOriginIfPresent, orderCreateLimiter, async (req, res) => {
   const browserId = ensureBrowserCookie(req, res);
   const channel = req.body && req.body.channel === 'wechat' ? 'wechat' : 'alipay';
   const template = normalizeTemplate(req.body?.template);
@@ -2165,7 +2374,7 @@ function authorizeManualOrderProof(req, res, next) {
   next();
 }
 
-app.post('/api/orders/:orderId/submit-proof', authorizeManualOrderProof, (req, res, next) => {
+app.post('/api/orders/:orderId/submit-proof', requireSameOriginIfPresent, alipayActionLimiter, authorizeManualOrderProof, (req, res, next) => {
   imageOnlyUpload.single('proofImage')(req, res, err => {
     if (err) return res.status(400).json({ error: err.message || '付款截图上传失败（需 ≤ 6MB 图片）。' });
     next();
@@ -2264,15 +2473,21 @@ app.post('/api/orders/:orderId/submit-proof', authorizeManualOrderProof, (req, r
   });
 });
 
-app.post('/api/orders/:orderId/simulate-pay', async (req, res) => {
+app.post('/api/orders/:orderId/simulate-pay', requireSameOriginIfPresent, alipayActionLimiter, async (req, res) => {
   const db = getDb();
   if (!db.settings.sandboxMode) {
     return res.status(403).json({ error: '当前已关闭本地模拟付款，请通过真实收款或兑换码解锁。' });
   }
   const order = db.orders.find(o => o.orderId === req.params.orderId);
   if (!order) return res.status(404).json({ error: '订单不存在。' });
+  if (!canAccessOrder(req, order)) {
+    return res.status(403).json({ error: '无权操作该订单，请在原下单浏览器或商家后台进行。' });
+  }
   if (order.channel === 'alipay-webpay') {
     return res.status(403).json({ error: '支付宝在线支付订单禁止模拟放行，请通过支付宝官方收银台完成付款与验签确认。' });
+  }
+  if (['refunded', 'partial_refunded', 'closed'].includes(order.status) || order.archived) {
+    return res.status(409).json({ error: '该订单已关闭或已退款，无法模拟放行。' });
   }
 
   if (order.status !== 'paid') {
@@ -2430,14 +2645,90 @@ app.post('/api/redeem', async (req, res) => {
   });
 });
 
+// Self-service order / studio access recovery via Alipay trade no, merchant order ID, or 6-char pay code
+app.post('/api/orders/recover', requireSameOriginIfPresent, orderRecoverLimiter, async (req, res) => {
+  const rawQuery = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+  if (rawQuery.length < 6 || rawQuery.length > 80) {
+    return res.status(400).json({ error: '请输入完整的支付宝交易号、订单号或 6 位付款备注码。' });
+  }
+  const normalized = rawQuery.replace(/\s+/g, '');
+  const upper = normalized.toUpperCase();
+
+  const db = getDb();
+  const matchedOrder = db.orders.find(o => {
+    if (!o || o.archived) return false;
+    const byTradeNo = o.alipayTradeNo && String(o.alipayTradeNo).trim() === normalized;
+    const byOrderId = o.orderId && String(o.orderId).trim().toUpperCase() === upper;
+    const byPayCode = o.payCode && String(o.payCode).trim().toUpperCase() === upper;
+    return Boolean(byTradeNo || byOrderId || byPayCode);
+  });
+
+  if (!matchedOrder) {
+    return res.status(404).json({
+      error: '未查询到对应订单，请核对支付宝交易号、订单号或 6 位付款备注码后重试。'
+    });
+  }
+
+  if (matchedOrder.status === 'pending') {
+    return res.status(409).json({
+      error: '该笔订单尚未确认收款（微信扫码请等待商家核验，支付宝请先在收银台点击查询状态）。'
+    });
+  }
+
+  if (!['paid', 'partial_refunded'].includes(matchedOrder.status) || !matchedOrder.accessToken) {
+    return res.status(403).json({
+      error: '该笔订单已关闭或已全额退款，对应配置台通行证已失效。'
+    });
+  }
+
+  const ent = ownGet(db.entitlements, matchedOrder.accessToken);
+  if (!ent || ent.revoked) {
+    return res.status(403).json({
+      error: '该订单对应的通行证已失效或已作废。'
+    });
+  }
+
+  const browserId = ensureBrowserCookie(req, res);
+  const result = await commitDbMutation(draft => {
+    const dEnt = ownGet(draft.entitlements, matchedOrder.accessToken);
+    if (!dEnt || dEnt.revoked) {
+      const err = new Error('该订单对应的通行证已失效或已作废。');
+      err.statusCode = 403;
+      throw err;
+    }
+    const tpl = normalizeTemplate(dEnt.template || matchedOrder.template);
+    dEnt.boundBrowserId = browserId;
+    dEnt.recoveryCode = dEnt.recoveryCode || dEnt.redeemCode || allocateUniqueRecoveryCode(draft, tpl);
+    dEnt.updatedAt = new Date().toISOString();
+    return {
+      template: tpl,
+      recoveryCode: dEnt.recoveryCode
+    };
+  });
+
+  res.json({
+    ok: true,
+    orderId: matchedOrder.orderId,
+    template: result.template,
+    accessToken: matchedOrder.accessToken,
+    studioUrl: studioUrlForToken(matchedOrder.accessToken, result.template),
+    recoveryCode: result.recoveryCode,
+    message: '已找回你的专属订单与云端草稿，正在进入配置台…'
+  });
+});
+
 // Reserved standard payment callback webhook for future automated gateways (易支付 / 虎皮椒 / 官方支付宝微信)
 app.post('/api/payment/notify/:provider', async (req, res) => {
   const db = getDb();
-  const provider = req.params.provider;
+  const provider = String(req.params.provider || '').trim();
   const gateway = db.settings.autoGateway || {};
-  const providedSecret = (req.headers['x-webhook-secret'] || req.body?.webhookSecret || '').toString();
 
-  if (!gateway.notifySecret || providedSecret !== gateway.notifySecret) {
+  if (!gateway.provider || gateway.provider === 'manual' || provider !== gateway.provider) {
+    return res.status(403).json({ error: '当前未启用该自动支付回调通道。' });
+  }
+
+  const providedSecret = (req.headers['x-webhook-secret'] || req.body?.webhookSecret || '').toString();
+  if (!gateway.notifySecret || !timingSafeEqualText(providedSecret, gateway.notifySecret)) {
     return res.status(403).json({ error: 'Invalid webhook signature or secret.' });
   }
 
@@ -2445,10 +2736,23 @@ app.post('/api/payment/notify/:provider', async (req, res) => {
   const order = db.orders.find(o => o.orderId === orderId);
   if (!order) return res.status(404).json({ error: 'Order not found.' });
 
-  if (order.status !== 'paid') {
+  if (order.channel === 'alipay-webpay') {
+    return res.status(403).json({ error: '支付宝官方订单仅允许通过 RSA2 验签接口放行。' });
+  }
+
+  const paidAmount = req.body?.total_amount ?? req.body?.money;
+  if (paidAmount === undefined || paidAmount === null || paidAmount === '' || !alipay.amountEquals(order.amount, paidAmount)) {
+    return res.status(400).json({ error: '支付回调金额与商户订单金额不一致，已拒绝放行。' });
+  }
+
+  if (['refunded', 'partial_refunded', 'closed'].includes(order.status) || order.archived) {
+    return res.status(409).json({ error: '该订单已关闭或已退款，禁止重复放行。' });
+  }
+
+  if (order.status === 'pending') {
     await commitDbMutation(draft => {
       const dOrder = draft.orders.find(o => o.orderId === orderId);
-      if (!dOrder || dOrder.status === 'paid') return;
+      if (!dOrder || dOrder.status !== 'pending' || dOrder.archived) return;
       const ent = createEntitlementIn(draft, {
         orderId: dOrder.orderId,
         template: normalizeTemplate(dOrder.template),
@@ -2463,6 +2767,51 @@ app.post('/api/payment/notify/:provider', async (req, res) => {
   }
 
   res.json({ ok: true, provider, orderId: order.orderId, status: 'paid' });
+});
+
+// ==================== CUSTOMER FEEDBACK API ====================
+
+const ALLOWED_FEEDBACK_CATEGORIES = new Set(['usage', 'payment', 'template', 'bug', 'suggestion', 'other']);
+
+app.post('/api/feedback', requireSameOriginIfPresent, feedbackLimiter, async (req, res) => {
+  const body = req.body || {};
+  const message = typeof body.message === 'string' ? body.message.trim() : '';
+  if (message.length < 4) {
+    return res.status(400).json({ error: '请至少填写 4 个字的反馈内容，方便我们准确理解你的问题。' });
+  }
+  if (message.length > 800) {
+    return res.status(400).json({ error: '反馈内容请控制在 800 字以内。' });
+  }
+  const rawCategory = typeof body.category === 'string' ? body.category.trim() : 'other';
+  const category = ALLOWED_FEEDBACK_CATEGORIES.has(rawCategory) ? rawCategory : 'other';
+  const contact = typeof body.contact === 'string' ? body.contact.trim().slice(0, 80) : '';
+  const page = typeof body.page === 'string' ? body.page.trim().slice(0, 60) : '主页';
+
+  const entry = {
+    id: randomId('FB', 6),
+    category,
+    message,
+    contact,
+    page,
+    status: 'open',
+    adminNote: '',
+    createdAt: new Date().toISOString(),
+    resolvedAt: null
+  };
+
+  await commitDbMutation(draft => {
+    if (!Array.isArray(draft.feedbacks)) draft.feedbacks = [];
+    draft.feedbacks.unshift(entry);
+    if (draft.feedbacks.length > 500) {
+      draft.feedbacks.length = 500;
+    }
+  });
+
+  res.status(201).json({
+    ok: true,
+    id: entry.id,
+    message: '已收到你的反馈！我们会在后台尽快查看并持续完善。'
+  });
 });
 
 // ==================== STUDIO API ====================
@@ -2502,6 +2851,8 @@ app.get('/api/studio/session', requireEntitlement, async (req, res) => {
     });
   }
 
+  const siteReplies = site && Array.isArray(site.replies) ? site.replies : [];
+
   res.json({
     valid: true,
     template,
@@ -2523,12 +2874,39 @@ app.get('/api/studio/session', requireEntitlement, async (req, res) => {
     publishedAt: ent.publishedAt || (site ? site.publishedAt : null),
     draftVersion: Number(ent.draftVersion || 0),
     views: site ? site.views : 0,
+    replies: siteReplies,
+    replyCount: siteReplies.length,
     config: normalizeConfigForTemplate(template, ent.draftConfig || (site && site.config) || defCfg),
     defaultConfig: defCfg,
     themes: THEME_PRESETS,
     bgmPresets: BGM_PRESETS,
     wishInspirations: WISH_INSPIRATIONS
   });
+});
+
+app.get('/api/studio/replies', requireEntitlement, (req, res) => {
+  const ent = req.entitlement;
+  const db = getDb();
+  const site = ent.slug ? ownGet(db.sites, ent.slug) : null;
+  const replies = site && Array.isArray(site.replies) ? site.replies : [];
+  res.json({ ok: true, slug: ent.slug || '', replies, replyCount: replies.length });
+});
+
+app.delete('/api/studio/replies/:replyId', requireEntitlement, async (req, res) => {
+  const ent = req.entitlement;
+  const replyId = String(req.params.replyId || '').trim();
+  if (!ent.slug || !replyId) {
+    return res.status(404).json({ error: '未找到该条回信。' });
+  }
+  const removed = await commitDbMutation(draft => {
+    const dSite = ownGet(draft.sites, ent.slug);
+    if (!dSite || !Array.isArray(dSite.replies)) return false;
+    const before = dSite.replies.length;
+    dSite.replies = dSite.replies.filter(r => r && r.id !== replyId);
+    return dSite.replies.length < before;
+  });
+  if (!removed) return res.status(404).json({ error: '未找到该条回信。' });
+  res.json({ ok: true });
 });
 
 app.put('/api/studio/draft', requireEntitlement, requireUnpublished, async (req, res) => {
@@ -2811,6 +3189,21 @@ app.get('/api/sites/:slug', async (req, res) => {
     });
   }
 
+  const template = normalizeTemplate(site.template);
+  const normalizedConfig = normalizeConfigForTemplate(template, site.config);
+  const lockState = evaluateSiteLock(template, normalizedConfig);
+
+  if (lockState.locked) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Netlify-CDN-Cache-Control', 'no-store');
+    return res.json({
+      slug: site.slug,
+      template,
+      isDemo: false,
+      ...lockState
+    });
+  }
+
   // Transactional increment inside commitDbMutation so view counts NEVER overwrite concurrent publishes/orders!
   const viewPromise = commitDbMutation(draft => {
     const dSite = ownGet(draft.sites, slug);
@@ -2821,7 +3214,6 @@ app.get('/api/sites/:slug', async (req, res) => {
     nlCtx.waitUntil(viewPromise);
   }
 
-  const template = normalizeTemplate(site.template);
   res.setHeader('Cache-Control', 'public, max-age=60');
   res.setHeader('Netlify-CDN-Cache-Control', 'public, max-age=31536000, durable');
   res.setHeader('Netlify-Cache-Tag', `site-${slug}`);
@@ -2830,7 +3222,135 @@ app.get('/api/sites/:slug', async (req, res) => {
     template,
     isDemo: false,
     publishedAt: site.publishedAt,
-    config: normalizeConfigForTemplate(template, site.config)
+    config: sanitizePublicSiteConfig(normalizedConfig)
+  });
+});
+
+app.post('/api/sites/:slug/unlock', requireSameOriginIfPresent, siteUnlockLimiter, async (req, res) => {
+  const slug = sanitizeSlug(req.params.slug);
+  const db = getDb();
+  const site = ownGet(db.sites, slug);
+  if (!site) {
+    return res.status(404).json({ error: '未找到该专属生日页面。' });
+  }
+  const template = normalizeTemplate(site.template);
+  const normalizedConfig = normalizeConfigForTemplate(template, site.config);
+  const access = normalizedConfig.access || {};
+
+  // Never allow bypassing scheduled countdown via /unlock
+  if (access.unlockAt) {
+    const targetMs = Date.parse(access.unlockAt);
+    if (Number.isFinite(targetMs) && targetMs > Date.now()) {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(403).json({
+        error: '还没到预设的拆封时间，请耐心等待倒计时结束。',
+        locked: true,
+        lockType: 'scheduled',
+        unlockAt: access.unlockAt,
+        serverNow: new Date().toISOString(),
+        lockTitle: access.lockTitle || '',
+        lockHint: access.lockHint || '',
+        recipientName: getRecipientDisplayName(template, normalizedConfig)
+      });
+    }
+  }
+
+  if (access.passcodeEnabled && access.passcode) {
+    const provided = typeof req.body?.passcode === 'string' ? req.body.passcode.trim().replace(/\s+/g, '') : '';
+    if (!provided || !timingSafeEqualText(provided.toLowerCase(), access.passcode.toLowerCase())) {
+      return res.status(403).json({ error: '口令不对哦，请检查后再试一次。' });
+    }
+  }
+
+  const viewPromise = commitDbMutation(draft => {
+    const dSite = ownGet(draft.sites, slug);
+    if (dSite) dSite.views = (dSite.views || 0) + 1;
+  }).catch(() => {});
+  const nlCtx = getSafeNetlifyContext();
+  if (nlCtx && typeof nlCtx.waitUntil === 'function') {
+    nlCtx.waitUntil(viewPromise);
+  }
+
+  const unlockToken = access.passcodeEnabled && access.passcode
+    ? signSiteUnlockToken(slug, access.passcode)
+    : '';
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    locked: false,
+    slug: site.slug,
+    template,
+    isDemo: false,
+    publishedAt: site.publishedAt,
+    unlockToken,
+    config: sanitizePublicSiteConfig(normalizedConfig)
+  });
+});
+
+app.post('/api/sites/:slug/replies', requireSameOriginIfPresent, siteReplyLimiter, async (req, res) => {
+  const slug = sanitizeSlug(req.params.slug);
+  const db = getDb();
+  const site = ownGet(db.sites, slug);
+  if (!site) {
+    return res.status(404).json({ error: '未找到该专属生日页面。' });
+  }
+  const template = normalizeTemplate(site.template);
+  const normalizedConfig = normalizeConfigForTemplate(template, site.config);
+  const access = normalizedConfig.access || {};
+
+  if (access.replyEnabled === false) {
+    return res.status(403).json({ error: '送礼人暂未开启留言回信功能。' });
+  }
+
+  if (access.unlockAt) {
+    const targetMs = Date.parse(access.unlockAt);
+    if (Number.isFinite(targetMs) && targetMs > Date.now()) {
+      return res.status(403).json({ error: '页面尚未到达拆封时间，暂不能留言。' });
+    }
+  }
+
+  if (access.passcodeEnabled && access.passcode) {
+    const unlockToken = String(req.headers['x-site-unlock'] || '').trim();
+    if (!verifySiteUnlockToken(unlockToken, slug, access.passcode)) {
+      return res.status(403).json({ error: '请先输入正确口令拆封页面后再留言。' });
+    }
+  }
+
+  const rawAuthor = typeof req.body?.author === 'string' ? req.body.author.trim() : '';
+  const rawMessage = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (rawMessage.length < 2) {
+    return res.status(400).json({ error: '请至少写下 2 个字再发送。' });
+  }
+  if (rawMessage.length > 500) {
+    return res.status(400).json({ error: '留言内容请控制在 500 字以内。' });
+  }
+
+  const entry = {
+    id: randomId('RP', 6),
+    author: Array.from(rawAuthor || '寿星').slice(0, 24).join(''),
+    message: Array.from(rawMessage).slice(0, 500).join(''),
+    createdAt: new Date().toISOString()
+  };
+
+  await commitDbMutation(draft => {
+    const dSite = ownGet(draft.sites, slug);
+    if (!dSite) {
+      const err = new Error('未找到该专属生日页面。');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (!Array.isArray(dSite.replies)) dSite.replies = [];
+    dSite.replies.unshift(entry);
+    if (dSite.replies.length > 50) {
+      dSite.replies.length = 50;
+    }
+  });
+
+  res.status(201).json({
+    ok: true,
+    message: '回信已悄悄送到送礼人后台！',
+    reply: entry
   });
 });
 
@@ -3029,6 +3549,11 @@ app.get('/api/admin/dashboard', requireAdmin, (req, res) => {
   const activePendingOrders = orders.filter(o => !o.archived && o.status === 'pending');
   const proofWaitingCount = activePendingOrders.filter(o => o.channel !== 'alipay-webpay' && o.proofSubmitted).length;
 
+  const feedbacks = (Array.isArray(db.feedbacks) ? db.feedbacks : [])
+    .slice()
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  const openFeedbackCount = feedbacks.filter(f => f && f.status !== 'resolved').length;
+
   res.json({
     settings: safeSettings,
     securityWarning: '',
@@ -3040,11 +3565,13 @@ app.get('/api/admin/dashboard', requireAdmin, (req, res) => {
       proofWaitingCount,
       unpaidCount: activePendingOrders.length - proofWaitingCount,
       publishedSiteCount: sites.length,
-      unusedCodesCount: db.redeemCodes.filter(c => !c.usedAt).length
+      unusedCodesCount: db.redeemCodes.filter(c => !c.usedAt).length,
+      openFeedbackCount
     },
     orders,
     redeemCodes: db.redeemCodes.map(c => ({ ...c, template: normalizeTemplate(c.template) })),
     sites,
+    feedbacks,
     webhookEndpoint: `${origin}/api/payment/notify/${safeSettings.autoGateway?.provider || 'epay'}`
   });
 });
@@ -3372,12 +3899,55 @@ app.delete('/api/admin/sites/:slug', requireAdmin, async (req, res) => {
   res.json({ ok: true, retired: true });
 });
 
+app.patch('/api/admin/feedback/:id', requireAdmin, async (req, res) => {
+  const id = String(req.params.id || '').trim();
+  if (!id) return res.status(400).json({ error: '缺少反馈 ID。' });
+  const body = req.body || {};
+
+  const updated = await commitDbMutation(draft => {
+    if (!Array.isArray(draft.feedbacks)) draft.feedbacks = [];
+    const item = draft.feedbacks.find(f => f && f.id === id);
+    if (!item) return null;
+    if (body.status === 'resolved' || body.status === 'open') {
+      item.status = body.status;
+      item.resolvedAt = body.status === 'resolved' ? new Date().toISOString() : null;
+    }
+    if (typeof body.adminNote === 'string') {
+      item.adminNote = body.adminNote.trim().slice(0, 200);
+    }
+    return { ...item };
+  });
+
+  if (!updated) return res.status(404).json({ error: '反馈记录不存在。' });
+  res.json({ ok: true, feedback: updated });
+});
+
+app.delete('/api/admin/feedback/:id', requireAdmin, async (req, res) => {
+  const id = String(req.params.id || '').trim();
+  if (!id) return res.status(400).json({ error: '缺少反馈 ID。' });
+
+  const removed = await commitDbMutation(draft => {
+    if (!Array.isArray(draft.feedbacks)) return false;
+    const idx = draft.feedbacks.findIndex(f => f && f.id === id);
+    if (idx === -1) return false;
+    draft.feedbacks.splice(idx, 1);
+    return true;
+  });
+
+  if (!removed) return res.status(404).json({ error: '反馈记录不存在。' });
+  res.json({ ok: true, deleted: true });
+});
+
 // Express JSON error handler
 app.use((err, _req, res, _next) => {
   const status = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
   if (status >= 500) console.error('[server error]', err);
-  const body = { error: err.message || '服务器开小差了，请稍后重试。' };
-  if (err?.code) body.code = err.code;
+  const body = {
+    error: status >= 500
+      ? '服务器开小差了，请稍后重试。'
+      : (err.message || '请求未能处理，请稍后重试。')
+  };
+  if (err?.code && status < 500) body.code = err.code;
   if (err?.draftVersion !== undefined) body.draftVersion = err.draftVersion;
   res.status(status).json(body);
 });

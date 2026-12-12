@@ -1288,6 +1288,25 @@
       });
     }
 
+    function mountPartySite(siteData, unlockToken) {
+      const errScreen = $('#site-error-screen');
+      if (errScreen) errScreen.hidden = true;
+      setPartyContentVisible(true);
+      applyConfig(siteData.config, { forceFilm: true });
+
+      const access = (config && config.access) || {};
+      const replyMount = $('#party-reply-mount');
+      if (replyMount && !isDemoPage && !isPreview && access.replyEnabled !== false && window.SiteExtras) {
+        window.SiteExtras.mountReplyCard(replyMount, {
+          slug,
+          template: 'party',
+          prompt: access.replyPrompt || '',
+          defaultAuthor: config.recipient || '',
+          unlockToken: unlockToken || ''
+        });
+      }
+    }
+
     async function loadPageData() {
       if (isDemoPage) {
         $('#demo-banner').hidden = false;
@@ -1304,15 +1323,23 @@
           throw err;
         }
         const data = await res.json();
+        if (data && data.locked && !isDemoPage && window.SiteExtras) {
+          const errScreen = $('#site-error-screen');
+          if (errScreen) errScreen.hidden = true;
+          document.title = data.lockTitle || (data.lockType === 'scheduled' ? '生日惊喜倒计时' : '请输入访问口令');
+          window.SiteExtras.renderAccessGate(data, {
+            slug,
+            template: 'party',
+            onUnlocked: (unlockedData, token) => mountPartySite(unlockedData, token)
+          });
+          return;
+        }
         if (!data || !data.config) {
           const err = new Error('Invalid site payload');
           err.status = 502;
           throw err;
         }
-        const errScreen = $('#site-error-screen');
-        if (errScreen) errScreen.hidden = true;
-        setPartyContentVisible(true);
-        applyConfig(data.config, { forceFilm: true });
+        mountPartySite(data, '');
       } catch (err) {
         if (isDemoPage) {
           const errScreen = $('#site-error-screen');

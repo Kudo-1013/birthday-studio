@@ -10,7 +10,11 @@
   const TOKEN_KEY = 'birthday_studio_access_token';
   const CUR_STEP_KEY = 'birthday_letter_cur_step';
   const TAB_ID = 'tab_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
-  const STEPS = [...SEGS, { id: 'bgm', name: '♪ 背景音乐', isBgm: true }];
+  const STEPS = [
+    ...SEGS,
+    { id: 'bgm', name: '♪ 背景音乐', isBgm: true, isMeta: true },
+    { id: 'access', name: '🔒 仪式与回信', isAccess: true, isMeta: true }
+  ];
 
   const $ = id => document.getElementById(id);
 
@@ -112,15 +116,158 @@
     }
   }
 
+  function isoToLocalInputValue(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function localInputValueToIso(val) {
+    if (!val || typeof val !== 'string') return '';
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toISOString();
+  }
+
+  function ensureAccess() {
+    if (!state.access || typeof state.access !== 'object') {
+      state.access = {
+        unlockAt: '',
+        lockTitle: '这封生日来信正在路上',
+        lockHint: '时间一到，信封就会为你启封',
+        passcodeEnabled: false,
+        passcode: '',
+        passcodeHint: '',
+        replyEnabled: true,
+        replyPrompt: '读完这封信，有什么想回寄给我的话吗？'
+      };
+    }
+    return state.access;
+  }
+
+  function formatReplyTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleString('zh-CN', { hour12: false });
+  }
+
+  function renderRepliesListInto(listEl, countEl) {
+    const replies = Array.isArray(sessionMeta && sessionMeta.replies) ? sessionMeta.replies : [];
+    if (countEl) countEl.textContent = `(${replies.length})`;
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    if (!replies.length) {
+      listEl.appendChild(
+        h('p', {
+          class: 'sx-inbox-empty',
+          text: sessionMeta && sessionMeta.published
+            ? '还没有收到寿星回信，等 TA 读完信并留言后点击刷新即可查看。'
+            : '发布专属网址后，寿星点击右下角「写一封回信」留下的话会汇总到这里。'
+        })
+      );
+      return;
+    }
+    replies.forEach(item => {
+      const delBtn = h('button', {
+        type: 'button',
+        class: 'sx-inbox-del',
+        text: '删除',
+        onclick: async () => {
+          if (!accessToken || !item.id) return;
+          delBtn.disabled = true;
+          try {
+            const res = await fetch(`/api/studio/replies/${encodeURIComponent(item.id)}`, {
+              method: 'DELETE',
+              headers: { 'x-access-token': accessToken }
+            });
+            if (res.ok) {
+              sessionMeta.replies = (sessionMeta.replies || []).filter(r => r.id !== item.id);
+              renderLockedReplies();
+              if (STEPS[cur] && STEPS[cur].isAccess) draw();
+            } else {
+              delBtn.disabled = false;
+            }
+          } catch {
+            delBtn.disabled = false;
+          }
+        }
+      });
+      listEl.appendChild(
+        h('div', { class: 'sx-inbox-item' }, [
+          h('div', { class: 'sx-inbox-item-head' }, [
+            h('span', { class: 'sx-inbox-author', text: item.author || '寿星' }),
+            h('span', { class: 'sx-inbox-time', text: formatReplyTime(item.createdAt) }),
+            delBtn
+          ]),
+          h('p', { class: 'sx-inbox-msg', text: item.message || '' })
+        ])
+      );
+    });
+  }
+
+  function renderLockedReplies() {
+    renderRepliesListInto($('locked-replies-list'), $('locked-replies-count'));
+  }
+
+  async function refreshLetterReplies(btnEl) {
+    if (!accessToken) return;
+    const oldText = btnEl ? btnEl.textContent : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = '刷新中…';
+    }
+    try {
+      const res = await fetch('/api/studio/replies', {
+        headers: { 'x-access-token': accessToken }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.replies)) {
+        if (sessionMeta) sessionMeta.replies = data.replies;
+        renderLockedReplies();
+        if (STEPS[cur] && STEPS[cur].isAccess) draw();
+      }
+    } catch {
+      // ignore
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = oldText;
+      }
+    }
+  }
+
+  function openLetterPosterModal() {
+    if (!window.SiteExtras || typeof window.SiteExtras.openPosterModal !== 'function') return;
+    const access = ensureAccess();
+    const coverRec = (state.media && (state.media.pola || state.media.cover || state.media.k1)) || null;
+    window.SiteExtras.openPosterModal({
+      template: 'letter',
+      recipient: (state.bp && state.bp.a) || '',
+      sender: (state.bp && state.bp.b) || '',
+      subtitle: state.card || '愿你岁岁常欢愉，万事皆胜意',
+      shareUrl: (sessionMeta && sessionMeta.publishedUrl) || '',
+      qrDataUrl: (sessionMeta && sessionMeta.qrDataUrl) || '',
+      coverUrl: coverRec && coverRec.url ? coverRec.url : '',
+      unlockAt: access.unlockAt || '',
+      passcodeEnabled: Boolean(access.passcodeEnabled && access.passcode),
+      passcodeHint: access.passcodeHint || ''
+    });
+  }
+
   function showPublishedLocked(sess) {
     $('auth-gate').hidden = true;
     $('studio-app').hidden = true;
     $('published-screen').hidden = false;
+    const repliesBox = $('locked-replies-box');
     if (sess.takenDown) {
       $('published-check-icon').textContent = '!';
       $('published-title').textContent = '该专属生日网站已下架';
       $('published-desc').textContent = '该专属链接已被商家下架并永久停用，原链接无法再访问。';
       $('locked-delivery-grid').hidden = true;
+      if (repliesBox) repliesBox.hidden = true;
       $('locked-takedown-box').hidden = false;
       $('locked-takedown-slug').textContent = sess.slug || '—';
       $('locked-takedown-time').textContent = sess.takenDownAt ? new Date(sess.takenDownAt).toLocaleString('zh-CN') : '—';
@@ -128,6 +275,10 @@
     }
     $('locked-delivery-grid').hidden = false;
     $('locked-takedown-box').hidden = true;
+    if (repliesBox) {
+      repliesBox.hidden = false;
+      renderLockedReplies();
+    }
     $('locked-full-url').value = sess.publishedUrl || '';
     $('locked-visit-url').href = sess.publishedUrl || '#';
     $('locked-qr-img').src = sess.qrDataUrl || '';
@@ -786,7 +937,7 @@
   let lastSceneIdx = 0;
 
   function segOn(s) {
-    if (!s || s.isBgm) return true;
+    if (!s || s.isMeta) return true;
     return !s.opt || state.on[s.id] !== false;
   }
 
@@ -794,7 +945,7 @@
     clearTimeout(refreshT);
     refreshT = setTimeout(() => {
       const step = STEPS[cur];
-      const previewSeg = step && step.isBgm ? SEGS[lastSceneIdx] : step;
+      const previewSeg = step && step.isMeta ? SEGS[lastSceneIdx] : step;
       $('pv').classList.toggle('dim', !segOn(previewSeg));
       if ($('full').classList.contains('on')) return;
       if (segOn(previewSeg)) pv.play([previewSeg], 0);
@@ -809,7 +960,7 @@
 
   function setCur(i) {
     cur = Math.max(0, Math.min(STEPS.length - 1, i));
-    if (!STEPS[cur].isBgm) lastSceneIdx = cur;
+    if (!STEPS[cur].isMeta) lastSceneIdx = cur;
     openPlay = false;
     saveState();
     draw();
@@ -823,9 +974,9 @@
     STEPS.forEach((s, i) => {
       const b = h('button', {
         type: 'button',
-        text: s.isBgm ? s.name : `${i + 1} ${s.name}`,
+        text: s.isMeta ? s.name : `${i + 1} ${s.name}`,
         'aria-current': i === cur ? 'true' : null,
-        class: segOn(s) ? (s.isBgm ? 'is-bgm' : '') : 'off',
+        class: segOn(s) ? (s.isMeta ? 'is-bgm' : '') : 'off',
         onclick: () => setCur(i)
       });
       n.appendChild(b);
@@ -1375,6 +1526,174 @@
           ])
         ])
       );
+    },
+
+    access(p) {
+      const access = ensureAccess();
+      p.appendChild(
+        h('p', {
+          class: 'todo',
+          text: '可设置零点倒计时解锁、访问口令锁，并在这里随时查看寿星写给你的回信。'
+        })
+      );
+
+      // 1. Scheduled unlock
+      const dtInput = h('input', {
+        id: 'acc-unlock-at',
+        type: 'datetime-local',
+        value: isoToLocalInputValue(access.unlockAt)
+      });
+      dtInput.addEventListener('change', () => {
+        access.unlockAt = localInputValueToIso(dtInput.value);
+        saveState();
+      });
+      const clearDtBtn = h('button', {
+        type: 'button',
+        class: 'btn xs',
+        text: '清空',
+        onclick: () => {
+          access.unlockAt = '';
+          dtInput.value = '';
+          saveState();
+        }
+      });
+
+      const lockTitleInput = h('input', {
+        id: 'acc-lock-title',
+        type: 'text',
+        maxlength: 40,
+        placeholder: '这封生日来信正在路上',
+        value: access.lockTitle || ''
+      });
+      lockTitleInput.addEventListener('input', () => {
+        access.lockTitle = lockTitleInput.value;
+        saveState();
+      });
+
+      const lockHintInput = h('input', {
+        id: 'acc-lock-hint',
+        type: 'text',
+        maxlength: 100,
+        placeholder: '时间一到，信封就会为你启封',
+        value: access.lockHint || ''
+      });
+      lockHintInput.addEventListener('input', () => {
+        access.lockHint = lockHintInput.value;
+        saveState();
+      });
+
+      p.appendChild(
+        h('div', { class: 'sub' }, [
+          h('h3', { text: '定时解锁倒计时（选填）' }),
+          h('div', { class: 'fld' }, [
+            h('label', { for: 'acc-unlock-at', text: '预约开启时间（留空则发布后立即可以打开）' }),
+            h('p', { class: 'hint', text: '设在 TA 生日零点，提前发出链接会展示倒计时页，到点自动开启。' }),
+            h('div', { class: 'sx-dt-row' }, [dtInput, clearDtBtn])
+          ]),
+          field('倒计时页主标题', '', lockTitleInput, 40),
+          field('倒计时页副文案', '', lockHintInput, 100)
+        ])
+      );
+
+      // 2. Passcode lock
+      const passToggle = h('input', { id: 'acc-pass-on', type: 'checkbox' });
+      passToggle.checked = Boolean(access.passcodeEnabled);
+      const passInput = h('input', {
+        id: 'acc-pass-val',
+        type: 'text',
+        maxlength: 8,
+        placeholder: '例如：0520 或 LOVE',
+        autocomplete: 'off',
+        value: access.passcode || ''
+      });
+      passInput.addEventListener('input', () => {
+        const cleaned = passInput.value.replace(/[^0-9a-zA-Z]/g, '').slice(0, 8);
+        if (cleaned !== passInput.value) passInput.value = cleaned;
+        access.passcode = cleaned;
+        saveState();
+      });
+      const passHintInput = h('input', {
+        id: 'acc-pass-hint',
+        type: 'text',
+        maxlength: 60,
+        placeholder: '例如：我们的纪念日 4 位数字',
+        value: access.passcodeHint || ''
+      });
+      passHintInput.addEventListener('input', () => {
+        access.passcodeHint = passHintInput.value;
+        saveState();
+      });
+      const passBox = h('div', { class: 'fld' }, [
+        field('访问口令（1–8 位数字或字母，不区分大小写）', '', passInput, 8),
+        field('口令提示语（选填）', '', passHintInput, 60)
+      ]);
+      passBox.hidden = !access.passcodeEnabled;
+      passToggle.addEventListener('change', () => {
+        access.passcodeEnabled = passToggle.checked;
+        passBox.hidden = !passToggle.checked;
+        saveState();
+      });
+
+      p.appendChild(
+        h('div', { class: 'sub' }, [
+          h('h3', { text: '专属访问口令（选填）' }),
+          h('label', { class: 'row', style: 'align-items:center;cursor:pointer;font-size:13.5px' }, [
+            passToggle,
+            h('span', { text: '开启访问口令锁（输入正确口令才能启封）' })
+          ]),
+          passBox
+        ])
+      );
+
+      // 3. Recipient replies toggle & inbox
+      const replyToggle = h('input', { id: 'acc-reply-on', type: 'checkbox' });
+      replyToggle.checked = access.replyEnabled !== false;
+      const replyPromptInput = h('input', {
+        id: 'acc-reply-prompt',
+        type: 'text',
+        maxlength: 80,
+        placeholder: '读完这封信，有什么想回寄给我的话吗？',
+        value: access.replyPrompt || ''
+      });
+      replyPromptInput.addEventListener('input', () => {
+        access.replyPrompt = replyPromptInput.value;
+        saveState();
+      });
+      const replyPromptFld = field('回信引导语', '', replyPromptInput, 80);
+      replyPromptFld.hidden = access.replyEnabled === false;
+      replyToggle.addEventListener('change', () => {
+        access.replyEnabled = replyToggle.checked;
+        replyPromptFld.hidden = !replyToggle.checked;
+        saveState();
+      });
+
+      const countSpan = h('span', { class: 'sx-inbox-count' });
+      const listDiv = h('div', { class: 'sx-inbox-list' });
+      const refreshBtn = h('button', {
+        type: 'button',
+        class: 'btn xs',
+        text: '刷新回信',
+        onclick: () => refreshLetterReplies(refreshBtn)
+      });
+      renderRepliesListInto(listDiv, countSpan);
+
+      p.appendChild(
+        h('div', { class: 'sub' }, [
+          h('h3', { text: '寿星回信与收件箱' }),
+          h('label', { class: 'row', style: 'align-items:center;cursor:pointer;font-size:13.5px' }, [
+            replyToggle,
+            h('span', { text: '允许寿星在读完信后写一封回信给你' })
+          ]),
+          replyPromptFld,
+          h('div', { class: 'sx-inbox' }, [
+            h('div', { class: 'sx-inbox-head' }, [
+              h('h4', { class: 'sx-inbox-title' }, ['收到的回信 ', countSpan]),
+              refreshBtn
+            ]),
+            listDiv
+          ])
+        ])
+      );
     }
   };
 
@@ -1390,6 +1709,9 @@
     if (s.isBgm) {
       card.appendChild(h('h2', null, [h('span', { text: '背景音乐 BGM 设置' })]));
       PANEL.bgm(card);
+    } else if (s.isAccess) {
+      card.appendChild(h('h2', null, [h('span', { text: '定时解锁、口令与寿星回信' })]));
+      PANEL.access(card);
     } else {
       const on = segOn(s);
       const head = h('h2', null, [h('span', { text: `第 ${cur + 1} 关 · ${s.name}` })]);
@@ -1432,7 +1754,7 @@
     $('pos').textContent = `${cur + 1} / ${STEPS.length}`;
     $('prev').disabled = cur === 0;
     $('next').textContent = cur === STEPS.length - 1 ? '从头预览整站' : '下一关 ›';
-    const previewSeg = s.isBgm ? SEGS[lastSceneIdx] : s;
+    const previewSeg = s.isMeta ? SEGS[lastSceneIdx] : s;
     $('replay').textContent = previewSeg.id === 'open' && !openPlay ? '播放这一关' : '重播这一关';
     if (keep) {
       p.scrollTop = sc[1];
@@ -1639,6 +1961,15 @@
     }
   });
 
+  const resultPosterBtn = $('result-poster-btn');
+  if (resultPosterBtn) resultPosterBtn.addEventListener('click', openLetterPosterModal);
+  const lockedPosterBtn = $('locked-poster-btn');
+  if (lockedPosterBtn) lockedPosterBtn.addEventListener('click', openLetterPosterModal);
+  const lockedRefreshBtn = $('locked-refresh-replies');
+  if (lockedRefreshBtn) {
+    lockedRefreshBtn.addEventListener('click', () => refreshLetterReplies(lockedRefreshBtn));
+  }
+
   // ==================== Gate Redeem Form ====================
   $('gate-redeem-form').addEventListener('submit', async e => {
     e.preventDefault();
@@ -1722,7 +2053,7 @@
     });
     $('fullx').addEventListener('click', closeFull);
     $('zoom').addEventListener('click', () => {
-      const previewSeg = STEPS[cur].isBgm ? SEGS[lastSceneIdx] : STEPS[cur];
+      const previewSeg = STEPS[cur].isMeta ? SEGS[lastSceneIdx] : STEPS[cur];
       if (segOn(previewSeg)) openFull([previewSeg]);
     });
     $('playAll').addEventListener('click', () => openFull(SEGS.filter(segOn)));
@@ -1738,7 +2069,10 @@
     });
     const openBgmBtn = $('openBgm');
     if (openBgmBtn) {
-      openBgmBtn.addEventListener('click', () => setCur(STEPS.length - 1));
+      openBgmBtn.addEventListener('click', () => {
+        const bgmIdx = STEPS.findIndex(st => st.isBgm);
+        if (bgmIdx >= 0) setCur(bgmIdx);
+      });
     }
     const copyRecBtn = $('copyRecoveryCode');
     if (copyRecBtn) {
@@ -1775,7 +2109,7 @@
 
     try {
       cur = Math.max(0, Math.min(STEPS.length - 1, +(sessionStorage.getItem(CUR_STEP_KEY) || 0)));
-      if (!STEPS[cur].isBgm) lastSceneIdx = cur;
+      if (!STEPS[cur].isMeta) lastSceneIdx = cur;
     } catch {
       cur = 0;
     }
@@ -1808,14 +2142,14 @@
         history.replaceState(null, '', '/studio/letter');
       }
 
+      state = LC.normalizeLetterConfig(sess.config);
+      draftVersion = Number(sess.draftVersion || 0);
+      clientVersion = draftVersion;
+
       if (sess.publishLocked || sess.takenDown) {
         showPublishedLocked(sess);
         return;
       }
-
-      state = LC.normalizeLetterConfig(sess.config);
-      draftVersion = Number(sess.draftVersion || 0);
-      clientVersion = draftVersion;
 
       await openDB();
       await loadImgsFromDb();

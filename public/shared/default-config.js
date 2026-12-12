@@ -186,7 +186,17 @@
     cardWishLine1: '愿快乐不止今天。',
     cardWishLine2: '愿每一岁，都有热爱与陪伴。',
     footerLeft: 'MADE WITH A LITTLE EXTRA LOVE.',
-    footerCenter: '愿你每一岁，都自在。'
+    footerCenter: '愿你每一岁，都自在。',
+    access: {
+      unlockAt: '',
+      lockTitle: '',
+      lockHint: '',
+      passcodeEnabled: false,
+      passcode: '',
+      passcodeHint: '',
+      replyEnabled: true,
+      replyPrompt: ''
+    }
   };
 
   const LETTER_MAX_PARAGRAPHS = 80;
@@ -326,7 +336,32 @@
       cardWishLine1: safeStr(src.cardWishLine1, d.cardWishLine1, 60),
       cardWishLine2: safeStr(src.cardWishLine2, d.cardWishLine2, 60),
       footerLeft: safeStr(src.footerLeft, d.footerLeft, 80),
-      footerCenter: safeStr(src.footerCenter, d.footerCenter, 80)
+      footerCenter: safeStr(src.footerCenter, d.footerCenter, 80),
+      access: normalizeAccessConfig(src.access)
+    };
+  }
+
+  function normalizeAccessConfig(raw) {
+    const a = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    let unlockAt = '';
+    if (typeof a.unlockAt === 'string' && a.unlockAt.trim()) {
+      const parsed = new Date(a.unlockAt.trim());
+      if (!Number.isNaN(parsed.getTime())) {
+        unlockAt = parsed.toISOString();
+      }
+    }
+    const rawCode = typeof a.passcode === 'string' ? a.passcode.trim().replace(/\s+/g, '') : '';
+    const passcode = Array.from(rawCode).slice(0, 8).join('');
+    const passcodeEnabled = Boolean(a.passcodeEnabled) && passcode.length > 0;
+    return {
+      unlockAt,
+      lockTitle: safeStr(a.lockTitle, '', 60).trim(),
+      lockHint: safeStr(a.lockHint, '', 160).trim(),
+      passcodeEnabled,
+      passcode: passcodeEnabled ? passcode : '',
+      passcodeHint: safeStr(a.passcodeHint, '', 80).trim(),
+      replyEnabled: a.replyEnabled !== false,
+      replyPrompt: safeStr(a.replyPrompt, '', 120).trim()
     };
   }
 

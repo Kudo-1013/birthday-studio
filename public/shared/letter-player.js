@@ -273,8 +273,14 @@
     return Promise.all([tpl(file), cfgFor(seg, state, getMediaRec)]).then(a => {
       if (pre) a[1]._pre = 1;
       const json = JSON.stringify(a[1]).replace(/</g, '\\u003c');
+      let baseHref = '/';
+      try {
+        baseHref = new URL('/', window.location.href).href;
+      } catch {
+        baseHref = '/';
+      }
       return a[0]
-        .replace('<head>', () => '<head><base href="/">')
+        .replace('<head>', () => `<head><base href="${baseHref}">`)
         .replace('<!--CFG-->', () => `<script>window.CFG=${json}<\/script>`);
     });
   }
@@ -510,29 +516,71 @@
   }
 
   const COARSE = !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
-  const READY_WAIT = 4000;
+  const READY_WAIT = 400;
+  const FONT_WAIT_CAP = 1200;
+  const HARD_SHOW_TIMEOUT = 2500;
+
+  function waitFontsCapped(doc, capMs) {
+    try {
+      if (!doc || !doc.fonts || !doc.fonts.ready) return Promise.resolve();
+      return Promise.race([
+        doc.fonts.ready.catch(() => {}),
+        new Promise(resolve => setTimeout(resolve, capMs))
+      ]);
+    } catch {
+      return Promise.resolve();
+    }
+  }
 
   function whenReady(f, cb) {
     let fired = false;
+    let waitingFonts = false;
     let t = 0;
-    function fire() {
+    let hardTimer = 0;
+    function done() {
       if (fired) return;
       fired = true;
       clearInterval(t);
+      clearTimeout(hardTimer);
       cb();
     }
-    f.addEventListener('load', fire);
+    function onDocLoaded() {
+      if (fired || waitingFonts) return;
+      waitingFonts = true;
+      clearInterval(t);
+      let d = null;
+      try {
+        d = f.contentDocument;
+      } catch {
+        // ignore
+      }
+      Promise.all([
+        waitFontsCapped(d, FONT_WAIT_CAP),
+        waitFontsCapped(document, 800)
+      ]).then(() => {
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => done());
+        } else {
+          done();
+        }
+      });
+    }
+    f.addEventListener('load', onDocLoaded);
     t = setInterval(() => {
       try {
         const d = f.contentDocument;
-        if (d && d.URL === 'about:srcdoc' && d.readyState !== 'loading') {
+        const hasBody = Boolean(d && d.body && d.body.childElementCount > 0);
+        if (d && (d.URL === 'about:srcdoc' || hasBody) && d.readyState !== 'loading') {
           clearInterval(t);
-          setTimeout(fire, READY_WAIT);
+          setTimeout(onDocLoaded, d.readyState === 'complete' ? 50 : READY_WAIT);
         }
       } catch {
         // ignore
       }
     }, 50);
+    hardTimer = setTimeout(() => {
+      done();
+    }, HARD_SHOW_TIMEOUT);
   }
 
   function Player(el, options = {}) {
@@ -547,6 +595,7 @@
     this.onError = options.onError || null;
     this.onHookWindow = options.onHookWindow || null;
     this.onStepChange = options.onStepChange || null;
+    this.onSceneShown = options.onSceneShown || null;
     this.onDone = options.onDone || null;
 
     el.innerHTML =
@@ -679,13 +728,25 @@
         me.t2 = setTimeout(() => me.ttl.classList.remove('on'), 4200);
       }, 250);
     }
+    if (me.onSceneShown) me.onSceneShown(seg);
   };
 
   Player.prototype.prep = function (i, run) {
     const me = this;
     const seg = this.list[i];
     const list = this.list;
-    if (!seg || COARSE) return;
+    if (!seg) return;
+    if (COARSE) {
+      // On mobile, skip allocating a second heavy iframe, but prefetch the next chapter template & cities JSON
+      setTimeout(() => {
+        if (run !== me.run) return;
+        const st = me.getState();
+        const nextFile = seg.id === 'trip' && st && st.tripMap === 'rail' ? 's_rail.html' : seg.file;
+        tpl(nextFile).catch(() => {});
+        if (seg.id === 'trip') loadCities().catch(() => {});
+      }, 450);
+      return;
+    }
     setTimeout(() => {
       if (run !== me.run || me.pre) return;
       pageFor(seg, me.getState(), me.getMediaRec, true).then(html => {
@@ -702,7 +763,7 @@
         f.srcdoc = html;
         me.frame.insertBefore(f, me.peek);
       }).catch(() => {});
-    }, 900);
+    }, 700);
   };
 
   Player.prototype.go = function (i) {

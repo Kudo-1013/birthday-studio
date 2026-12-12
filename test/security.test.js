@@ -283,3 +283,540 @@ test('normalizeLetterConfig sanitizes age, tripMap, media URLs, and BGM URLs', (
   });
   assert.equal(rejectedTraversalBgm.bgm.url, '');
 });
+
+function createTempServerInstance(envLines = []) {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const root = path.resolve(__dirname, '..');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-sec-e2e-'));
+  const copyDir = (src, dest) => {
+    fs.mkdirSync(dest, { recursive: true });
+    for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+      const s = path.join(src, entry.name);
+      const d = path.join(dest, entry.name);
+      if (entry.isDirectory()) copyDir(s, d);
+      else fs.copyFileSync(s, d);
+    }
+  };
+  fs.mkdirSync(path.join(tmpDir, 'data'), { recursive: true });
+  fs.copyFileSync(path.join(root, 'server.js'), path.join(tmpDir, 'server.js'));
+  copyDir(path.join(root, 'lib'), path.join(tmpDir, 'lib'));
+  copyDir(path.join(root, 'public'), path.join(tmpDir, 'public'));
+  fs.symlinkSync(path.join(root, 'node_modules'), path.join(tmpDir, 'node_modules'), 'junction');
+  if (envLines.length) {
+    fs.writeFileSync(path.join(tmpDir, '.env'), envLines.join('\n') + '\n', 'utf8');
+  }
+  return tmpDir;
+}
+
+async function startTempServerInstance(cwd, port, extraEnv = {}) {
+  const { spawn } = require('node:child_process');
+  const env = { ...process.env, PORT: String(port), ...extraEnv };
+  delete env.ADMIN_PASSWORD;
+  delete env.ADMIN_SETUP_TOKEN;
+  if (extraEnv.ADMIN_PASSWORD !== undefined) env.ADMIN_PASSWORD = extraEnv.ADMIN_PASSWORD;
+  const child = spawn(process.execPath, ['server.js'], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const baseUrl = `http://127.0.0.1:${port}`;
+  for (let i = 0; i < 60; i++) {
+    try {
+      const r = await fetch(`${baseUrl}/api/admin/status`);
+      if (r.ok) return { child, baseUrl };
+    } catch {
+      // waiting for server
+    }
+    await new Promise(r => setTimeout(r, 80));
+  }
+  child.kill();
+  throw new Error('Failed to start temp server for security test');
+}
+
+test('feedback submission, CSRF origin check, and admin inbox workflow work securely', async () => {
+  const fs = require('node:fs');
+  const tmpDir = createTempServerInstance(['ADMIN_PASSWORD=SecPass!2026']);
+  let srv;
+  try {
+    srv = await startTempServerInstance(tmpDir, 34211);
+
+    // Cross-origin CSRF attempt MUST be blocked
+    const csrfRes = await fetch(`${srv.baseUrl}/api/feedback`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://evil.example'
+      },
+      body: JSON.stringify({ category: 'bug', message: '跨站伪造测试反馈' })
+    });
+    assert.equal(csrfRes.status, 403);
+
+    // Too-short feedback MUST be rejected
+    const shortRes = await fetch(`${srv.baseUrl}/api/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category: 'usage', message: '太短' })
+    });
+    assert.equal(shortRes.status, 400);
+
+    // Valid feedback succeeds
+    const okRes = await fetch(`${srv.baseUrl}/api/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        category: 'payment',
+        message: '微信扫码后等待核验时想知道一般多久通过？',
+        contact: 'wx_customer_01',
+        page: '主页 · 星愿派对'
+      })
+    });
+    assert.equal(okRes.status, 201);
+    const created = await okRes.json();
+    assert.equal(created.ok, true);
+    assert.ok(created.id);
+
+    // Unauthenticated admin mutation MUST fail
+    const unauthPatch = await fetch(`${srv.baseUrl}/api/admin/feedback/${created.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'resolved' })
+    });
+    assert.equal(unauthPatch.status, 401);
+
+    // Login as admin and inspect dashboard
+    const login = await fetch(`${srv.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'SecPass!2026' })
+    }).then(r => r.json());
+    assert.equal(login.ok, true);
+
+    const dash1 = await fetch(`${srv.baseUrl}/api/admin/dashboard`, {
+      headers: { 'x-admin-token': login.token }
+    }).then(r => r.json());
+    assert.equal(dash1.metrics.openFeedbackCount, 1);
+    assert.equal(dash1.feedbacks.length, 1);
+    assert.equal(dash1.feedbacks[0].id, created.id);
+    assert.equal(dash1.feedbacks[0].contact, 'wx_customer_01');
+
+    // Mark resolved with admin note
+    const patchRes = await fetch(`${srv.baseUrl}/api/admin/feedback/${created.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-admin-token': login.token },
+      body: JSON.stringify({ status: 'resolved', adminNote: '已联系买家说明' })
+    });
+    assert.equal(patchRes.status, 200);
+
+    const dash2 = await fetch(`${srv.baseUrl}/api/admin/dashboard`, {
+      headers: { 'x-admin-token': login.token }
+    }).then(r => r.json());
+    assert.equal(dash2.metrics.openFeedbackCount, 0);
+    assert.equal(dash2.feedbacks[0].status, 'resolved');
+    assert.equal(dash2.feedbacks[0].adminNote, '已联系买家说明');
+
+    // Delete feedback
+    const delRes = await fetch(`${srv.baseUrl}/api/admin/feedback/${created.id}`, {
+      method: 'DELETE',
+      headers: { 'x-admin-token': login.token }
+    });
+    assert.equal(delRes.status, 200);
+  } finally {
+    if (srv) srv.child.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('payment notify webhook and simulate-pay enforce secret, provider, exact amount, and browser ownership', async () => {
+  const fs = require('node:fs');
+  const tmpDir = createTempServerInstance(['ADMIN_PASSWORD=SecPass!2026']);
+  let srv;
+  try {
+    srv = await startTempServerInstance(tmpDir, 34212);
+
+    // Login as admin and enable sandboxMode + epay autoGateway with webhook secret
+    const login = await fetch(`${srv.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'SecPass!2026' })
+    }).then(r => r.json());
+    assert.equal(login.ok, true);
+
+    const setRes = await fetch(`${srv.baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'x-admin-token': login.token },
+      body: JSON.stringify({
+        sandboxMode: true,
+        autoGateway: { provider: 'epay' }
+      })
+    });
+    assert.equal(setRes.status, 200);
+    const setData = await setRes.json();
+    const webhookSecret = setData.settings.autoGateway.notifySecret;
+    assert.ok(webhookSecret && webhookSecret.length >= 16);
+
+    // Create a pending order and capture owner's cookie
+    const createRes = await fetch(`${srv.baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'wechat', template: 'party' })
+    });
+    assert.equal(createRes.status, 201);
+    const setCookie = createRes.headers.get('set-cookie') || '';
+    const ownerCookie = setCookie.split(';')[0];
+    const order = await createRes.json();
+    assert.ok(order.orderId && ownerCookie);
+
+    // 1. simulate-pay without owner cookie MUST be blocked (403)
+    const unauthSim = await fetch(`${srv.baseUrl}/api/orders/${order.orderId}/simulate-pay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    assert.equal(unauthSim.status, 403);
+
+    // 2. Manual webhook provider MUST always be rejected (403)
+    const manualWh = await fetch(`${srv.baseUrl}/api/payment/notify/manual`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-webhook-secret': webhookSecret },
+      body: JSON.stringify({ orderId: order.orderId, total_amount: 29.9 })
+    });
+    assert.equal(manualWh.status, 403);
+
+    // 3. Wrong webhook secret MUST be rejected (403)
+    const badSecretWh = await fetch(`${srv.baseUrl}/api/payment/notify/epay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-webhook-secret': 'wrong-secret' },
+      body: JSON.stringify({ orderId: order.orderId, total_amount: 29.9 })
+    });
+    assert.equal(badSecretWh.status, 403);
+
+    // 4. Tampered payment amount (0.01 instead of 29.9) MUST be rejected (400)
+    const badAmountWh = await fetch(`${srv.baseUrl}/api/payment/notify/epay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-webhook-secret': webhookSecret },
+      body: JSON.stringify({ orderId: order.orderId, total_amount: 0.01 })
+    });
+    assert.equal(badAmountWh.status, 400);
+
+    // 5. Missing amount MUST also be rejected (400)
+    const missingAmountWh = await fetch(`${srv.baseUrl}/api/payment/notify/epay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-webhook-secret': webhookSecret },
+      body: JSON.stringify({ orderId: order.orderId })
+    });
+    assert.equal(missingAmountWh.status, 400);
+
+    // 6. Legitimate owner can simulate-pay in sandbox mode
+    const ownerSim = await fetch(`${srv.baseUrl}/api/orders/${order.orderId}/simulate-pay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: ownerCookie }
+    });
+    assert.equal(ownerSim.status, 200);
+    const simData = await ownerSim.json();
+    assert.equal(simData.status, 'paid');
+    assert.ok(simData.accessToken);
+  } finally {
+    if (srv) srv.child.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('responses include security headers, immutable asset caching, and zero blocking external font imports', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const tmpDir = createTempServerInstance(['ADMIN_PASSWORD=SecPass!2026']);
+  let srv;
+  try {
+    srv = await startTempServerInstance(tmpDir, 34213);
+
+    const homeRes = await fetch(`${srv.baseUrl}/`);
+    assert.equal(homeRes.status, 200);
+    assert.equal(homeRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(homeRes.headers.get('referrer-policy'), 'same-origin');
+    assert.equal(homeRes.headers.get('x-frame-options'), null);
+
+    const fontRes = await fetch(`${srv.baseUrl}/assets/fonts/alfa.css`);
+    assert.equal(fontRes.status, 200);
+    assert.match(fontRes.headers.get('cache-control') || '', /immutable/);
+    const fontCss = await fontRes.text();
+    assert.doesNotMatch(fontCss, /font-display\s*:\s*swap/i);
+
+    const tokensCss = fs.readFileSync(path.join(__dirname, '..', 'public', 'tokens.css'), 'utf8');
+    assert.doesNotMatch(tokensCss, /fonts\.googleapis\.com/i);
+  } finally {
+    if (srv) srv.child.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('scheduled unlock gate, passcode lock, and recipient replies enforce server-side access controls', async () => {
+  const fs = require('node:fs');
+  const tmpDir = createTempServerInstance(['ADMIN_PASSWORD=SecPass!2026']);
+  let srv;
+  try {
+    srv = await startTempServerInstance(tmpDir, 34214);
+
+    // Login as admin & create a redeem code to enter studio cleanly
+    const login = await fetch(`${srv.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'SecPass!2026' })
+    }).then(r => r.json());
+    assert.equal(login.ok, true);
+
+    const codeRes = await fetch(`${srv.baseUrl}/api/admin/codes/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-token': login.token },
+      body: JSON.stringify({ count: 1, template: 'party' })
+    }).then(r => r.json());
+    const redeemCode = codeRes.created[0].code;
+
+    const redeemRes = await fetch(`${srv.baseUrl}/api/redeem`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: redeemCode })
+    });
+    assert.equal(redeemRes.status, 200);
+    const ownerCookie = (redeemRes.headers.get('set-cookie') || '').split(';')[0];
+    const { accessToken } = await redeemRes.json();
+    assert.ok(accessToken && ownerCookie);
+
+    const sess = await fetch(`${srv.baseUrl}/api/studio/session`, {
+      headers: { 'x-access-token': accessToken, Cookie: ownerCookie }
+    }).then(r => r.json());
+
+    // 1. Publish #1 with future scheduled unlock + passcode enabled
+    const futureIso = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    const cfg1 = {
+      ...sess.config,
+      recipient: '小满',
+      sender: '阿哲',
+      access: {
+        unlockAt: futureIso,
+        lockTitle: '零点惊喜倒计时',
+        lockHint: '到点再拆开哦',
+        passcodeEnabled: true,
+        passcode: '0520',
+        passcodeHint: '我们的纪念日',
+        replyEnabled: true,
+        replyPrompt: '想对我说些什么？'
+      }
+    };
+    const pub1 = await fetch(`${srv.baseUrl}/api/studio/publish`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-access-token': accessToken,
+        Cookie: ownerCookie
+      },
+      body: JSON.stringify({ slug: 'gate-test-1', config: cfg1, baseDraftVersion: sess.draftVersion })
+    });
+    assert.equal(pub1.status, 200);
+    const pub1Data = await pub1.json();
+
+    // Public GET must be locked as 'scheduled', never leak config or passcode, and send no-store
+    const siteLocked1 = await fetch(`${srv.baseUrl}/api/sites/gate-test-1`);
+    assert.equal(siteLocked1.status, 200);
+    assert.match(siteLocked1.headers.get('cache-control') || '', /no-store/);
+    const body1 = await siteLocked1.json();
+    assert.equal(body1.locked, true);
+    assert.equal(body1.lockType, 'scheduled');
+    assert.equal(body1.config, undefined);
+    assert.equal(JSON.stringify(body1).includes('0520'), false);
+
+    // Trying to unlock or reply before unlockAt MUST be rejected (403)
+    const earlyUnlock = await fetch(`${srv.baseUrl}/api/sites/gate-test-1/unlock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passcode: '0520' })
+    });
+    assert.equal(earlyUnlock.status, 403);
+
+    const earlyReply = await fetch(`${srv.baseUrl}/api/sites/gate-test-1/replies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ author: '小满', message: '提前偷偷留言' })
+    });
+    assert.equal(earlyReply.status, 403);
+
+    // 2. Publish #2: clear unlockAt so only passcode lock is active
+    const cfg2 = {
+      ...cfg1,
+      access: {
+        ...cfg1.access,
+        unlockAt: ''
+      }
+    };
+    const pub2 = await fetch(`${srv.baseUrl}/api/studio/publish`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-access-token': accessToken,
+        Cookie: ownerCookie
+      },
+      body: JSON.stringify({ slug: 'gate-test-1', config: cfg2, baseDraftVersion: pub1Data.draftVersion })
+    });
+    assert.equal(pub2.status, 200);
+
+    // Public GET must be locked as 'passcode', never leak config or passcode
+    const siteLocked2 = await fetch(`${srv.baseUrl}/api/sites/gate-test-1`);
+    const body2 = await siteLocked2.json();
+    assert.equal(body2.locked, true);
+    assert.equal(body2.lockType, 'passcode');
+    assert.equal(body2.passcodeHint, '我们的纪念日');
+    assert.equal(body2.config, undefined);
+    assert.equal(JSON.stringify(body2).includes('0520'), false);
+
+    // Wrong passcode rejected (403)
+    const badPass = await fetch(`${srv.baseUrl}/api/sites/gate-test-1/unlock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passcode: '9999' })
+    });
+    assert.equal(badPass.status, 403);
+
+    // Reply without valid unlock token rejected (403)
+    const unauthReply = await fetch(`${srv.baseUrl}/api/sites/gate-test-1/replies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ author: '小满', message: '没有口令想留言' })
+    });
+    assert.equal(unauthReply.status, 403);
+
+    // Correct passcode unlocks site, strips passcode from returned config, and issues unlockToken
+    const okUnlock = await fetch(`${srv.baseUrl}/api/sites/gate-test-1/unlock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passcode: '0520' })
+    });
+    assert.equal(okUnlock.status, 200);
+    const unlockedData = await okUnlock.json();
+    assert.equal(unlockedData.locked, false);
+    assert.ok(unlockedData.unlockToken);
+    assert.equal(unlockedData.config.recipient, '小满');
+    assert.equal(unlockedData.config.access.passcode, undefined);
+    assert.equal(JSON.stringify(unlockedData).includes('0520'), false);
+
+    // Reply with valid x-site-unlock succeeds (201)
+    const okReply = await fetch(`${srv.baseUrl}/api/sites/gate-test-1/replies`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-site-unlock': unlockedData.unlockToken
+      },
+      body: JSON.stringify({ author: '小满', message: '太感动了，这是我收到过最特别的生日礼物！' })
+    });
+    assert.equal(okReply.status, 201);
+    const replyData = await okReply.json();
+    assert.equal(replyData.ok, true);
+    assert.ok(replyData.reply && replyData.reply.id);
+
+    // Sender sees reply in /api/studio/session (even after 2 publishes locked) and /api/studio/replies
+    const lockedSess = await fetch(`${srv.baseUrl}/api/studio/session`, {
+      headers: { 'x-access-token': accessToken, Cookie: ownerCookie }
+    }).then(r => r.json());
+    assert.equal(lockedSess.publishLocked, true);
+    assert.equal(lockedSess.replies.length, 1);
+    assert.equal(lockedSess.replies[0].author, '小满');
+
+    const repliesRes = await fetch(`${srv.baseUrl}/api/studio/replies`, {
+      headers: { 'x-access-token': accessToken, Cookie: ownerCookie }
+    }).then(r => r.json());
+    assert.equal(repliesRes.replies.length, 1);
+
+    // Sender can delete reply
+    const delReply = await fetch(`${srv.baseUrl}/api/studio/replies/${replyData.reply.id}`, {
+      method: 'DELETE',
+      headers: { 'x-access-token': accessToken, Cookie: ownerCookie }
+    });
+    assert.equal(delReply.status, 200);
+
+    const afterDel = await fetch(`${srv.baseUrl}/api/studio/replies`, {
+      headers: { 'x-access-token': accessToken, Cookie: ownerCookie }
+    }).then(r => r.json());
+    assert.equal(afterDel.replies.length, 0);
+  } finally {
+    if (srv) srv.child.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('self-service order recovery validates paid state, enforces CSRF, and rebinds browser cleanly', async () => {
+  const fs = require('node:fs');
+  const tmpDir = createTempServerInstance(['ADMIN_PASSWORD=SecPass!2026']);
+  let srv;
+  try {
+    srv = await startTempServerInstance(tmpDir, 34215);
+
+    const login = await fetch(`${srv.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'SecPass!2026' })
+    }).then(r => r.json());
+    assert.equal(login.ok, true);
+
+    // Cross-origin CSRF attempt MUST be blocked (403)
+    const csrfRes = await fetch(`${srv.baseUrl}/api/orders/recover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+      body: JSON.stringify({ query: 'ORD12345' })
+    });
+    assert.equal(csrfRes.status, 403);
+
+    // Create a pending order
+    const createRes = await fetch(`${srv.baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'wechat', template: 'letter' })
+    });
+    assert.equal(createRes.status, 201);
+    const order = await createRes.json();
+
+    // Pending order cannot be recovered yet (409)
+    const pendingRecover = await fetch(`${srv.baseUrl}/api/orders/recover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: order.payCode })
+    });
+    assert.equal(pendingRecover.status, 409);
+
+    // Admin approves the order
+    const approveRes = await fetch(`${srv.baseUrl}/api/admin/orders/${order.orderId}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-token': login.token },
+      body: JSON.stringify({})
+    });
+    assert.equal(approveRes.status, 200);
+
+    // Brand new browser (no cookie) recovers using 6-char payCode
+    const recoverRes = await fetch(`${srv.baseUrl}/api/orders/recover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: order.payCode })
+    });
+    assert.equal(recoverRes.status, 200);
+    const newBrowserCookie = (recoverRes.headers.get('set-cookie') || '').split(';')[0];
+    const recData = await recoverRes.json();
+    assert.equal(recData.ok, true);
+    assert.equal(recData.template, 'letter');
+    assert.ok(recData.accessToken && newBrowserCookie);
+
+    // Recovered token + new browser cookie immediately works on /api/studio/session
+    const sessRes = await fetch(`${srv.baseUrl}/api/studio/session`, {
+      headers: { 'x-access-token': recData.accessToken, Cookie: newBrowserCookie }
+    });
+    assert.equal(sessRes.status, 200);
+    const sessData = await sessRes.json();
+    assert.equal(sessData.template, 'letter');
+
+    // Unknown query returns 404
+    const notFoundRes = await fetch(`${srv.baseUrl}/api/orders/recover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'DOES-NOT-EXIST-9999' })
+    });
+    assert.equal(notFoundRes.status, 404);
+  } finally {
+    if (srv) srv.child.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+

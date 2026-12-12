@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>给你的一封信 · 生日网站配置台</title>
+  <title>岁岁信笺 · 生日网站配置台</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231d1d1f'/%3E%3Cpath d='M11 25h18v6H11zM14 18h12v7H14z' fill='%23ffffff'/%3E%3Cpath d='M20 10v8' stroke='%23e8b7c3' stroke-width='2.6'/%3E%3Cellipse cx='20' cy='8' rx='2' ry='3.5' fill='%23f5c878'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/assets/fonts/lc.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/assets/fonts/lc.css">
   <link rel="stylesheet" href="/shared/letter-frame.css">
   <link rel="stylesheet" href="/letter-studio.css">
+  <link rel="stylesheet" href="/shared/site-extras.css">
   <script src="/shared/letter-config.js" defer></script>
   <script src="/shared/letter-player.js" defer></script>
+  <script src="/shared/site-extras.js" defer></script>
   <script src="/letter-studio.js" defer></script>
 </head>
 <body>
@@ -58,6 +60,7 @@
         <div class="pm-qr-box">
           <img id="locked-qr-img" alt="专属生日网址二维码">
           <a id="locked-download-qr" class="btn xs block" download="专属生日信二维码.png">下载二维码图片</a>
+          <button type="button" id="locked-poster-btn" class="btn pri xs block sx-poster-trigger">生成高清邀请函海报</button>
         </div>
         <div class="pm-links-box">
           <div class="link-card">
@@ -76,6 +79,14 @@
         </div>
       </div>
 
+      <div id="locked-replies-box" class="sx-inbox" hidden>
+        <div class="sx-inbox-head">
+          <h3 class="sx-inbox-title">寿星回信收件箱 <span class="sx-inbox-count" id="locked-replies-count">(0)</span></h3>
+          <button type="button" class="btn xs" id="locked-refresh-replies">刷新回信</button>
+        </div>
+        <div id="locked-replies-list" class="sx-inbox-list"></div>
+      </div>
+
       <div class="pub-footer-action">
         <a href="/" class="btn ghost xs">← 返回主页定制新一份</a>
       </div>
@@ -87,7 +98,7 @@
     <div class="app">
       <div class="top">
         <a href="/" class="back-home" title="返回宣传主页">← 主页</a>
-        <h1>给你的一封信 · 配置台</h1>
+        <h1>岁岁信笺 · 配置台</h1>
         <span class="saved" id="saved" aria-live="polite">草稿已同步至云端</span>
         <span class="pub-quota" id="pubQuota">剩余 2 次发布机会</span>
         <button class="btn xs" id="copyRecoveryCode" type="button" title="换电脑或手机浏览器时，在解锁页输入此接力码即可同步云端草稿继续修改" hidden>接力码：<span id="recoveryCodeText"></span></button>
@@ -163,6 +174,7 @@
           <div class="pm-qr-box">
             <img id="result-qr-img" alt="专属生日网址二维码">
             <a id="download-qr-btn" class="btn xs block" download="专属生日信二维码.png">下载二维码图片</a>
+            <button type="button" id="result-poster-btn" class="btn pri xs block sx-poster-trigger">生成高清邀请函海报</button>
           </div>
           <div class="pm-links-box">
             <div class="link-card">

@@ -8,7 +8,9 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23924457'/%3E%3Cpath d='M10 25h20v7H10zM14 18h12v7H14z' fill='%23fffcf7'/%3E%3Cpath d='M20 9v9' stroke='%23e8c49a' stroke-width='2.6'/%3E%3Cellipse cx='20' cy='7' rx='2' ry='3.8' fill='%23f2c97d'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/tokens.css">
   <link rel="stylesheet" href="/studio.css">
+  <link rel="stylesheet" href="/shared/site-extras.css">
   <script src="/shared/default-config.js" defer></script>
+  <script src="/shared/site-extras.js" defer></script>
   <script src="/studio.js" defer></script>
 </head>
 <body>
@@ -57,6 +59,7 @@
         <div class="pm-qr-box">
           <img id="locked-qr-img" alt="专属生日网址二维码">
           <a id="locked-download-qr" class="btn btn-outline btn-xs btn-block" download="专属生日网站二维码.png">下载二维码图片</a>
+          <button type="button" id="locked-poster-btn" class="btn btn-primary btn-xs btn-block sx-poster-trigger">生成高清邀请函海报</button>
         </div>
         <div class="pm-links-box">
           <div class="link-card">
@@ -73,6 +76,14 @@
             <span>状态：<strong>已锁定（2 次发布机会已用完）</strong></span>
           </div>
         </div>
+      </div>
+
+      <div id="locked-replies-box" class="sx-inbox" hidden>
+        <div class="sx-inbox-head">
+          <h3 class="sx-inbox-title">寿星回信收件箱 <span class="sx-inbox-count" id="locked-replies-count">(0)</span></h3>
+          <button type="button" class="btn btn-outline btn-xs" id="locked-refresh-replies">刷新回信</button>
+        </div>
+        <div id="locked-replies-list" class="sx-inbox-list"></div>
       </div>
 
       <div class="pub-footer-action">
@@ -113,6 +124,8 @@
         <button type="button" class="m-tab" data-tab="gifts" data-scroll="gifts" role="tab" aria-selected="false"><span class="m-num tabular">04</span>礼盒取件码</button>
         <button type="button" class="m-tab" data-tab="letter" data-scroll="letter" role="tab" aria-selected="false"><span class="m-num tabular">05</span>专属来信</button>
         <button type="button" class="m-tab" data-tab="finale" data-scroll="finale" role="tab" aria-selected="false"><span class="m-num tabular">06</span>烟花与贺卡</button>
+        <div class="rail-divider" aria-hidden="true"></div>
+        <button type="button" class="m-tab" data-tab="access" role="tab" aria-selected="false"><span class="m-num tabular">07</span>仪式与回信</button>
       </nav>
 
       <!-- PANE 2: INSPECTOR FORM -->
@@ -473,6 +486,78 @@
               </label>
             </div>
           </section>
+
+          <!-- PANEL 07: ACCESS GATE & RECIPIENT REPLIES -->
+          <section class="editor-panel" data-panel="access">
+            <div class="panel-head">
+              <h2>定时解锁、口令与寿星回信</h2>
+              <p>为这份生日礼物增加零点倒计时与专属口令，并在这里查收寿星写给你的回信。</p>
+            </div>
+
+            <div class="sub-box">
+              <p class="sub-box-title">定时解锁倒计时（选填）</p>
+              <label class="field">
+                <span>预约开启时间（留空则发布后立即可以打开）</span>
+                <div class="sx-dt-row">
+                  <input type="datetime-local" id="access-unlock-at">
+                  <button type="button" class="btn btn-outline btn-xs" id="access-clear-unlock">清空</button>
+                </div>
+              </label>
+              <p class="field-tip">设在 TA 生日零点后，提前发出链接只会展示精致倒计时页，到点自动开启惊喜。</p>
+              <label class="field">
+                <span>倒计时页主标题</span>
+                <input type="text" id="access-lock-title" maxlength="40" placeholder="这份生日惊喜正在路上">
+              </label>
+              <label class="field">
+                <span>倒计时页副文案</span>
+                <input type="text" id="access-lock-hint" maxlength="100" placeholder="时间一到，礼物就会为你亮起">
+              </label>
+            </div>
+
+            <div class="sub-box">
+              <p class="sub-box-title">专属访问口令（选填）</p>
+              <label class="toggle-row switch-control">
+                <input type="checkbox" id="access-passcode-enabled">
+                <span>
+                  <strong>开启访问口令锁</strong>
+                  <small>打开专属网址时需先输入正确口令，适合设置你们的纪念日或小暗号。</small>
+                </span>
+              </label>
+              <div id="access-passcode-fields" hidden>
+                <label class="field">
+                  <span>访问口令（1–8 位数字或字母，不区分大小写）</span>
+                  <input type="text" id="access-passcode" maxlength="8" placeholder="例如：0520 或 LOVE" autocomplete="off">
+                </label>
+                <label class="field">
+                  <span>口令提示语（选填，会展示在输入框上方）</span>
+                  <input type="text" id="access-passcode-hint" maxlength="60" placeholder="例如：我们第一次见面的月日 4 位数字">
+                </label>
+              </div>
+            </div>
+
+            <div class="sub-box">
+              <p class="sub-box-title">寿星回信与收件箱</p>
+              <label class="toggle-row switch-control">
+                <input type="checkbox" id="access-reply-enabled">
+                <span>
+                  <strong>允许寿星在页尾写回信</strong>
+                  <small>看完烟花后，寿星可以写下一句悄悄话或生日愿望回寄给你。</small>
+                </span>
+              </label>
+              <label class="field" id="access-reply-prompt-wrap">
+                <span>回信输入框引导语</span>
+                <input type="text" id="access-reply-prompt" maxlength="80" placeholder="看完这份礼物，有什么想对我说的话吗？">
+              </label>
+
+              <div class="sx-inbox" id="studio-replies-box">
+                <div class="sx-inbox-head">
+                  <h3 class="sx-inbox-title">收到的回信 <span class="sx-inbox-count" id="studio-replies-count">(0)</span></h3>
+                  <button type="button" class="btn btn-outline btn-xs" id="studio-refresh-replies">刷新</button>
+                </div>
+                <div id="studio-replies-list" class="sx-inbox-list"></div>
+              </div>
+            </div>
+          </section>
         </div>
       </aside>
 
@@ -536,6 +621,7 @@
           <div class="pm-qr-box">
             <img id="result-qr-img" alt="专属生日网址二维码">
             <a id="download-qr-btn" class="btn btn-outline btn-xs btn-block" download="专属生日网站二维码.png">下载二维码图片</a>
+            <button type="button" id="result-poster-btn" class="btn btn-primary btn-xs btn-block sx-poster-trigger">生成高清邀请函海报</button>
           </div>
           <div class="pm-links-box">
             <div class="link-card">

@@ -9,6 +9,8 @@
   let refreshTimer = null;
   let activeOrderFilter = 'all';
   let latestOrders = [];
+  let activeFeedbackFilter = 'all';
+  let latestFeedbacks = [];
   let isSetupMode = false;
 
   function esc(str) {
@@ -173,11 +175,19 @@
     });
   });
 
-  $$('.of-btn').forEach(btn => {
+  $$('#order-filters .of-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       activeOrderFilter = btn.dataset.filter || 'all';
-      $$('.of-btn').forEach(b => b.classList.toggle('is-active', b === btn));
+      $$('#order-filters .of-btn').forEach(b => b.classList.toggle('is-active', b === btn));
       renderOrders(latestOrders);
+    });
+  });
+
+  $$('#feedback-filters .ff-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeFeedbackFilter = btn.dataset.fbFilter || 'all';
+      $$('#feedback-filters .ff-btn').forEach(b => b.classList.toggle('is-active', b === btn));
+      renderFeedbacks(latestFeedbacks);
     });
   });
 
@@ -225,7 +235,7 @@
   }
 
   function formatTemplateBadge(tpl) {
-    return tpl === 'letter' ? '给你的一封信' : '奶油手账派对';
+    return tpl === 'letter' ? '岁岁信笺' : '星愿派对';
   }
 
   function formatThemeLabel(theme, tpl) {
@@ -238,7 +248,7 @@
       lavender: '香芋派对',
       peach: '蜜桃气泡'
     };
-    return map[theme] || theme || (tpl === 'letter' ? '给你的一封信' : '默认');
+    return map[theme] || theme || (tpl === 'letter' ? '岁岁信笺' : '默认');
   }
 
   function renderSettings(s) {
@@ -725,6 +735,123 @@
     });
   }
 
+  const FEEDBACK_CAT_LABELS = {
+    usage: '使用疑问',
+    payment: '支付与订单',
+    template: '模板体验',
+    bug: '页面异常',
+    suggestion: '功能建议',
+    other: '其他问题'
+  };
+
+  function renderFeedbacks(feedbacks) {
+    latestFeedbacks = Array.isArray(feedbacks) ? feedbacks : [];
+    const list = $('#feedback-list');
+    if (!list) return;
+    const filtered = latestFeedbacks.filter(item => {
+      if (activeFeedbackFilter === 'open') return item.status !== 'resolved';
+      if (activeFeedbackFilter === 'resolved') return item.status === 'resolved';
+      return true;
+    });
+
+    if (!filtered.length) {
+      const msg =
+        activeFeedbackFilter === 'open'
+          ? '目前没有待处理的顾客反馈。'
+          : activeFeedbackFilter === 'resolved'
+          ? '暂无已处理的反馈记录。'
+          : '还没有收到顾客反馈。顾客在主页底部的「意见反馈」中提交的问题会实时出现在这里。';
+      list.innerHTML = `<div class="empty-state">${msg}</div>`;
+      return;
+    }
+
+    list.innerHTML = filtered
+      .map(f => {
+        const isResolved = f.status === 'resolved';
+        const catLabel = FEEDBACK_CAT_LABELS[f.category] || '其他问题';
+        const statusPill = isResolved
+          ? '<span class="status-pill st-paid">已处理</span>'
+          : '<span class="status-pill st-waiting">待处理</span>';
+        return `
+          <article class="feedback-card ${isResolved ? 'is-resolved' : 'is-open'}">
+            <div class="fb-body">
+              <div class="fb-head">
+                <span class="fb-cat">${esc(catLabel)}</span>
+                ${statusPill}
+                <span class="fb-meta-item">编号：<code>${esc(f.id)}</code></span>
+                <span class="fb-meta-item">提交时间：${esc(formatTime(f.createdAt))}</span>
+                ${f.page ? `<span class="fb-meta-item">来源：${esc(f.page)}</span>` : ''}
+              </div>
+              <p class="fb-msg">${esc(f.message)}</p>
+              <div class="fb-meta-row">
+                <span>联系方式：<strong>${esc(f.contact || '顾客未留联系方式')}</strong></span>
+                ${f.resolvedAt ? `<span>处理时间：${esc(formatTime(f.resolvedAt))}</span>` : ''}
+              </div>
+              ${f.adminNote ? `<p class="fb-note">商家备注：${esc(f.adminNote)}</p>` : ''}
+            </div>
+            <div class="fb-actions">
+              <button type="button" class="btn ${isResolved ? 'btn-outline' : 'btn-success'} btn-xs" data-fb-toggle="${esc(f.id)}" data-next-status="${isResolved ? 'open' : 'resolved'}">
+                ${isResolved ? '重新标为待处理' : '标记已处理'}
+              </button>
+              <button type="button" class="btn btn-outline btn-xs" data-fb-note="${esc(f.id)}" data-current-note="${esc(f.adminNote || '')}">备注</button>
+              <button type="button" class="btn btn-ghost btn-xs" data-fb-del="${esc(f.id)}">删除</button>
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+
+    list.querySelectorAll('[data-fb-toggle]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          await api(`/api/admin/feedback/${encodeURIComponent(btn.dataset.fbToggle)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: btn.dataset.nextStatus })
+          });
+          await loadDashboard();
+        } catch (err) {
+          alert(err.message);
+          btn.disabled = false;
+        }
+      });
+    });
+
+    list.querySelectorAll('[data-fb-note]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const note = prompt('填写商家跟进备注（仅后台可见）：', btn.dataset.currentNote || '');
+        if (note === null) return;
+        btn.disabled = true;
+        try {
+          await api(`/api/admin/feedback/${encodeURIComponent(btn.dataset.fbNote)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ adminNote: note.trim() })
+          });
+          await loadDashboard();
+        } catch (err) {
+          alert(err.message);
+          btn.disabled = false;
+        }
+      });
+    });
+
+    list.querySelectorAll('[data-fb-del]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm(`确定删除这条反馈记录（${btn.dataset.fbDel}）吗？`)) return;
+        btn.disabled = true;
+        try {
+          await api(`/api/admin/feedback/${encodeURIComponent(btn.dataset.fbDel)}`, { method: 'DELETE' });
+          await loadDashboard();
+        } catch (err) {
+          alert(err.message);
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
   let initialSettingsLoaded = false;
 
   async function loadDashboard(isSilentPoll = false) {
@@ -740,6 +867,13 @@
       const badge = $('#orders-badge');
       badge.textContent = String(m.proofWaitingCount);
       badge.hidden = m.proofWaitingCount <= 0;
+
+      const fbBadge = $('#feedback-badge');
+      if (fbBadge) {
+        const openFb = Number(m.openFeedbackCount || 0);
+        fbBadge.textContent = String(openFb);
+        fbBadge.hidden = openFb <= 0;
+      }
 
       const secBanner = $('#admin-security-banner');
       if (secBanner) {
@@ -759,6 +893,7 @@
       renderOrders(data.orders);
       renderCodes(data.redeemCodes);
       renderSites(data.sites);
+      renderFeedbacks(data.feedbacks || []);
     } catch {
       // handled by api()
     }

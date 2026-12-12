@@ -19,7 +19,7 @@
 #wrap{cursor:pointer}
 </style><script>(function(){var A=window.AudioContext||window.webkitAudioContext;if(!A)return;var L=[];function W(o){try{var P=window.parent;if(P!==window&&P.__AC0){L.push(P.__AC0);return P.__AC0}}catch(e){}var c=o?new A(o):new A();L.push(c);return c}W.prototype=A.prototype;window.AudioContext=window.webkitAudioContext=W;function r(){L.forEach(function(c){if(c.state==="suspended")c.resume().catch(function(){})})}["pointerdown","touchstart","touchend","mousedown","keydown","click"].forEach(function(e){window.addEventListener(e,r,true)});setInterval(r,500);})();</script><script>window.CFG=window.CFG||{};(function(){try{var P=AudioNode.prototype,oc=P.connect,M=new WeakMap();P.connect=function(d){if(d&&typeof AudioDestinationNode!=='undefined'&&d instanceof AudioDestinationNode){var c=d.context,m=M.get(c);if(!m){m=c.createGain();m.gain.value=3.5;var k=c.createDynamicsCompressor();k.threshold.value=-16;k.knee.value=6;k.ratio.value=14;k.attack.value=.002;k.release.value=.15;var ws=c.createWaveShaper(),cv=new Float32Array(1024);for(var i=0;i<1024;i++){var x=i/511.5-1;cv[i]=Math.tanh(1.3*x)/Math.tanh(1.3);}ws.curve=cv;oc.call(m,k);oc.call(k,ws);oc.call(ws,d);M.set(c,m);}if(this!==m){var a=[].slice.call(arguments);a[0]=m;return oc.apply(this,a);}}return oc.apply(this,arguments);};}catch(e){}})();window.__shown=!(window.parent!==window&&(/[?&]pre=1/.test(location.search)||(window.CFG&&CFG._pre)));window.__sq=[];(function(){var R=0.8,st=window.setTimeout;window.setTimeout=function(f,d){var a=[].slice.call(arguments);a[1]=(+d||0)*R;return st.apply(window,a);};var an=Element.prototype.animate;Element.prototype.animate=function(){var x=an.apply(this,arguments);try{x.playbackRate=1/R;}catch(e){}return x;};})();window.progVis=function(v){try{if(window.parent!==window)parent.postMessage({prog:v},'*')}catch(e){}};window.wsp=function(t,ms){if(!/敲可爱/.test(t))return;if(window.parent===window)return;window.onShow(function(){try{parent.postMessage({wsp:t,ms:ms||0},'*')}catch(e){}});};window.onShow=function(f){if(window.__shown)setTimeout(f,0);else window.__sq.push(f);};addEventListener('message',function(e){if(e.data&&e.data.show&&!window.__shown){window.__shown=true;window.__sq.splice(0).forEach(function(f){try{f()}catch(x){}});}});if(window.parent!==window){document.documentElement.classList.add('embed');window.segDone=function(){if(window.__sd)return;window.__sd=1;try{parent.postMessage({segdone:1},'*')}catch(e){}};try{Object.defineProperty(window,'innerHeight',{configurable:true,get:function(){return document.documentElement.clientHeight+600;}});}catch(e){}}</script><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>小火车旅行地图</title>
-<link rel="stylesheet" href="assets/fonts/pf.css" media="print" onload="this.media='all'"><link rel="stylesheet" href="assets/fonts/lc.css" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="assets/fonts/pf.css"><link rel="stylesheet" href="assets/fonts/lc.css">
 <style>
 :root{--pg:#efede9;--fg:#1e1c1a;--soft:#6a645c;--line:#d8d3cb;--card:#faf9f6;--accent:#23408a;--accent-ink:#fff}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--pg:#151413;--fg:#ece8e2;--soft:#a9a29a;--line:#34312d;--card:#1f1d1b;--accent:#8fa8ec;--accent-ink:#10172e}}
@@ -135,10 +135,41 @@ function closeMemo(o, done){ o.closing = true;
   setTimeout(function(){ o.m.animate([{opacity:1, transform:"none"}, {opacity:0, transform:"scale(.94)"}], {duration:260, fill:"forwards", easing:"ease-in"}).onfinish = function(){ o.m.remove(); if (done) done(); }; }, 420); }
 function build(){
   use = ST.slice(0, N);   /* 几个地名就按顺序停前几个圆点 */
-  $("labels").innerHTML = use.map(function(s, j){ var p = P[s.i], st = "top:" + (p[1] + s.dy) + "px;";
-    st += s.al === "l" ? "left:" + (p[0] + s.dx) + "px" : s.al === "r" ? "right:" + (736 - p[0] - s.dx) + "px" : "left:" + (p[0] + s.dx) + "px;translate:-50% 0";
-    return '<div class="ring" style="left:' + p[0] + "px;top:" + p[1] + 'px"></div><div class="lb" style="' + st + '">' + (NAMES[j] || "") + "</div>"; }).join("") + '<div class="lb on" style="top:' + (P[0][1] + HOME.dy) + "px;right:" + (736 - P[0][0] - HOME.dx) + 'px;color:#2d4a8a">出发 · ' + HOMENAME + "</div>";
-  $("log").innerHTML = use.map(function(s, j){ return "<li><b>0" + (j + 1) + "</b>" + (NAMES[j] || "") + "</li>"; }).join("");
+  var labelsEl = $("labels");
+  labelsEl.textContent = "";
+  use.forEach(function(s, j){
+    var p = P[s.i];
+    var ring = document.createElement("div");
+    ring.className = "ring";
+    ring.style.left = p[0] + "px";
+    ring.style.top = p[1] + "px";
+    var lb = document.createElement("div");
+    lb.className = "lb";
+    lb.style.top = (p[1] + s.dy) + "px";
+    if (s.al === "l") { lb.style.left = (p[0] + s.dx) + "px"; }
+    else if (s.al === "r") { lb.style.right = (736 - p[0] - s.dx) + "px"; }
+    else { lb.style.left = (p[0] + s.dx) + "px"; lb.style.translate = "-50% 0"; }
+    lb.textContent = NAMES[j] || "";
+    labelsEl.appendChild(ring);
+    labelsEl.appendChild(lb);
+  });
+  var homeLb = document.createElement("div");
+  homeLb.className = "lb on";
+  homeLb.style.top = (P[0][1] + HOME.dy) + "px";
+  homeLb.style.right = (736 - P[0][0] - HOME.dx) + "px";
+  homeLb.style.color = "#2d4a8a";
+  homeLb.textContent = "出发 · " + HOMENAME;
+  labelsEl.appendChild(homeLb);
+  var logEl = $("log");
+  logEl.textContent = "";
+  use.forEach(function(s, j){
+    var li = document.createElement("li");
+    var b = document.createElement("b");
+    b.textContent = "0" + (j + 1);
+    li.appendChild(b);
+    li.appendChild(document.createTextNode(NAMES[j] || ""));
+    logEl.appendChild(li);
+  });
   at = 0; busy = false; PH = "ready"; if (MEMO) { MEMO.m.remove(); MEMO = null; } $("veil").classList.remove("on"); put(0); $("hint").textContent = "点一下，开往下一站";
 }
 function go(){

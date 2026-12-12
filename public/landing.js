@@ -20,7 +20,7 @@
 
   let storeInfo = {
     brandName: 'Birthday Studio',
-    tagline: '自由定制气球、胶卷、信件与音乐，一键生成专属网址发给 TA。',
+    tagline: '自由定制气球、胶卷、信件与音乐，一键生成纯净网址发给 TA。',
     price: 29.9,
     originalPrice: 59.9,
     letterPrice: 59.9,
@@ -43,25 +43,24 @@
   let alipayRedirectOverlay = null;
   let activeValidToken = '';
   let switchableWechatOrder = null;
+  let iframeLoadFallbackTimer = null;
 
   const STYLE_META = {
     party: {
-      eyebrow: 'CREAM SCRAPBOOK · 7 幕竖屏手账',
-      navMark: '奶油手账派对',
-      themeColor: '#fffaf4',
-      title: '把祝福，做成专属生日网站。',
-      tagline: '自由定制气球、胶卷、信件与音乐，一键生成专属网址发给 TA。',
+      navMark: '星愿派对',
+      themeColor: '#fbf9f5',
+      title: '把祝福，做成一份专属生日网站。',
+      tagline: '自由定制气球、胶卷、信件与音乐，一键生成纯净网址发给 TA。',
       demoUrl: '/demo',
       previewUrl: '/demo?preview=1',
       chromeUrl: 'birthday / p / for-you',
       bentoTitle: '每一处细节，都由你定义。'
     },
     letter: {
-      eyebrow: 'POSTAL LETTER · 9 关横屏互动礼书',
-      navMark: '给你的一封信',
-      themeColor: '#efe6d6',
-      title: '把心意，做成一封会互动的生日信。',
-      tagline: '自由定制年龄气球、拍立得、旅行地图、刮刮乐、拼贴蛋糕与专属 BGM，一键生成专属网址发给 TA。',
+      navMark: '岁岁信笺',
+      themeColor: '#f4efe6',
+      title: '把心意，写成一封会互动的生日信。',
+      tagline: '自由定制礼盒、拍立得、旅行地图、刮刮乐、拼贴蛋糕与专属音乐，一键生成网址发给 TA。',
       demoUrl: '/demo/letter',
       previewUrl: '/demo/letter?preview=1',
       chromeUrl: 'letter / p / for-you',
@@ -82,8 +81,38 @@
     return `${storeInfo.currency || '¥'}${Number(val).toFixed(2)}`;
   }
 
-  // ==================== HERO STYLE SWITCHER + CHAPTER DOCK ====================
+  // ==================== HERO STYLE SWITCHER + IFRAME LOADER + DOCK ====================
   const heroIframe = $('#hero-live-iframe');
+  const deviceScreen = $('#device-screen');
+
+  function markIframeLoading() {
+    if (!deviceScreen) return;
+    deviceScreen.classList.remove('is-loaded');
+    if (iframeLoadFallbackTimer) clearTimeout(iframeLoadFallbackTimer);
+    iframeLoadFallbackTimer = setTimeout(() => {
+      deviceScreen.classList.add('is-loaded');
+    }, 2500);
+  }
+
+  function markIframeLoaded() {
+    if (iframeLoadFallbackTimer) {
+      clearTimeout(iframeLoadFallbackTimer);
+      iframeLoadFallbackTimer = null;
+    }
+    if (deviceScreen) deviceScreen.classList.add('is-loaded');
+  }
+
+  if (heroIframe) {
+    markIframeLoading();
+    heroIframe.addEventListener('load', markIframeLoaded);
+  }
+
+  window.addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.type === 'LETTER_PLAYER_READY' || e.data.type === 'PARTY_PREVIEW_READY') {
+      markIframeLoaded();
+    }
+  });
 
   function resetDockSelection(dockId) {
     const dock = $(dockId);
@@ -112,8 +141,6 @@
       btn.setAttribute('aria-selected', String(on));
     });
 
-    const eyebrowEl = $('#hero-eyebrow');
-    if (eyebrowEl) eyebrowEl.textContent = meta.eyebrow;
     const navMarkEl = $('#nav-style-mark');
     if (navMarkEl) navMarkEl.textContent = meta.navMark;
 
@@ -125,10 +152,13 @@
     $('#chrome-open-link').href = meta.demoUrl;
     $('#chrome-url-text').textContent = meta.chromeUrl;
 
-    const screenEl = $('#device-screen');
-    if (screenEl) screenEl.classList.toggle('is-widescreen', activeTemplate === 'letter');
+    if (deviceScreen) {
+      deviceScreen.classList.toggle('is-widescreen', activeTemplate === 'letter');
+      void deviceScreen.offsetWidth;
+    }
 
     if (reloadIframe && heroIframe && heroIframe.getAttribute('src') !== meta.previewUrl) {
+      markIframeLoading();
       heroIframe.setAttribute('src', meta.previewUrl);
       resetDockSelection('#dock-party');
       resetDockSelection('#dock-letter');
@@ -202,6 +232,81 @@
       }
     });
   });
+
+  // ==================== CUSTOMER FEEDBACK FORM ====================
+  const fbForm = $('#feedback-form');
+  const fbMessage = $('#fb-message');
+  const fbCounter = $('#fb-counter');
+  const fbStatus = $('#fb-status');
+  const fbSubmitBtn = $('#fb-submit-btn');
+
+  if (fbMessage && fbCounter) {
+    const updateCounter = () => {
+      fbCounter.textContent = `${fbMessage.value.length} / 800`;
+    };
+    fbMessage.addEventListener('input', updateCounter);
+    updateCounter();
+  }
+
+  if (fbForm) {
+    fbForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      const message = (fbMessage ? fbMessage.value : '').trim();
+      const category = ($('#fb-category') ? $('#fb-category').value : 'other') || 'other';
+      const contact = ($('#fb-contact') ? $('#fb-contact').value : '').trim();
+
+      if (fbStatus) {
+        fbStatus.className = 'fb-status';
+        fbStatus.textContent = '';
+      }
+
+      if (message.length < 4) {
+        if (fbStatus) {
+          fbStatus.className = 'fb-status is-err';
+          fbStatus.textContent = '请至少填写 4 个字的反馈内容。';
+        }
+        if (fbMessage) fbMessage.focus();
+        return;
+      }
+
+      if (fbSubmitBtn) {
+        fbSubmitBtn.disabled = true;
+        fbSubmitBtn.textContent = '提交中…';
+      }
+
+      try {
+        const res = await fetch('/api/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            category,
+            message,
+            contact,
+            page: activeTemplate === 'letter' ? '主页 · 岁岁信笺' : '主页 · 星愿派对'
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || '提交失败，请稍后重试。');
+
+        fbForm.reset();
+        if (fbCounter) fbCounter.textContent = '0 / 800';
+        if (fbStatus) {
+          fbStatus.className = 'fb-status is-ok';
+          fbStatus.textContent = data.message || '已收到你的反馈，感谢留言！';
+        }
+      } catch (err) {
+        if (fbStatus) {
+          fbStatus.className = 'fb-status is-err';
+          fbStatus.textContent = err.message || '网络异常，请稍后重试。';
+        }
+      } finally {
+        if (fbSubmitBtn) {
+          fbSubmitBtn.disabled = false;
+          fbSubmitBtn.textContent = '提交反馈';
+        }
+      }
+    });
+  }
 
   // ==================== LOAD STORE INFO ====================
   async function loadStoreInfo() {
@@ -334,8 +439,31 @@
 
   window.addEventListener('pageshow', cleanupAlipayRedirectState);
 
+  const ALLOWED_ALIPAY_HOSTS = new Set([
+    'openapi.alipay.com',
+    'openapi-sandbox.dl.alipaydev.com',
+    'openapi.alipaydev.com'
+  ]);
+
   function submitAlipayFormHtml(paymentHtml) {
     cleanupAlipayRedirectState();
+    const doc = new DOMParser().parseFromString(String(paymentHtml || ''), 'text/html');
+    const sourceForm = doc.querySelector('form');
+    if (!sourceForm) {
+      throw new Error('未能生成有效的支付宝收银台表单，请稍后重试。');
+    }
+
+    let actionUrl;
+    try {
+      actionUrl = new URL(sourceForm.getAttribute('action') || '');
+    } catch {
+      throw new Error('支付宝网关地址格式异常，已中止跳转。');
+    }
+
+    if (actionUrl.protocol !== 'https:' || !ALLOWED_ALIPAY_HOSTS.has(actionUrl.hostname)) {
+      throw new Error('检测到非官方支付宝收银台地址，已中止跳转。');
+    }
+
     const container = document.createElement('div');
     container.style.position = 'fixed';
     container.style.inset = '0';
@@ -343,16 +471,45 @@
     container.style.background = '#ffffff';
     container.style.display = 'grid';
     container.style.placeItems = 'center';
-    container.innerHTML = `<div style="text-align:center;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;color:#1d1d1f"><p style="font-size:16px;font-weight:500;margin:0 0 8px">正在前往支付宝收银台…</p><p style="font-size:13px;color:#6e6e73;margin:0">请勿关闭窗口，即将自动跳转</p></div>${paymentHtml}`;
+
+    const msgBox = document.createElement('div');
+    msgBox.style.textAlign = 'center';
+    msgBox.style.fontFamily = "-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif";
+    msgBox.style.color = '#1d1d1f';
+
+    const p1 = document.createElement('p');
+    p1.style.fontSize = '16px';
+    p1.style.fontWeight = '500';
+    p1.style.margin = '0 0 8px';
+    p1.textContent = '正在前往支付宝官方收银台…';
+
+    const p2 = document.createElement('p');
+    p2.style.fontSize = '13px';
+    p2.style.color = '#6e6e73';
+    p2.style.margin = '0';
+    p2.textContent = '请勿关闭窗口，即将自动跳转';
+
+    msgBox.appendChild(p1);
+    msgBox.appendChild(p2);
+    container.appendChild(msgBox);
+
+    const safeForm = document.createElement('form');
+    safeForm.method = (sourceForm.getAttribute('method') || 'POST').toUpperCase() === 'GET' ? 'GET' : 'POST';
+    safeForm.action = actionUrl.toString();
+    safeForm.style.display = 'none';
+
+    sourceForm.querySelectorAll('input[name]').forEach(inp => {
+      const field = document.createElement('input');
+      field.type = 'hidden';
+      field.name = inp.getAttribute('name') || '';
+      field.value = inp.getAttribute('value') || '';
+      safeForm.appendChild(field);
+    });
+
+    container.appendChild(safeForm);
     document.body.appendChild(container);
     alipayRedirectOverlay = container;
-    const form = container.querySelector('form');
-    if (form) {
-      form.submit();
-    } else {
-      cleanupAlipayRedirectState();
-      throw new Error('未能生成有效的支付宝收银台表单，请稍后重试。');
-    }
+    safeForm.submit();
   }
 
   function showWechatWaitingView(order) {
@@ -537,6 +694,7 @@
     $('#checkout-status-msg').textContent = '';
     $('#alipay-online-status').textContent = '';
     $('#redeem-status').textContent = '';
+    if ($('#recover-status')) $('#recover-status').textContent = '';
     $('#checkout-waiting-view').hidden = true;
 
     if (mode === 'pay') {
@@ -819,6 +977,33 @@
     }
   });
 
+  const recoverForm = $('#recover-form');
+  if (recoverForm) {
+    recoverForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      const query = ($('#recover-input').value || '').trim();
+      if (!query) return;
+      const btn = $('#recover-submit-btn');
+      const statusEl = $('#recover-status');
+      btn.disabled = true;
+      statusEl.textContent = '正在核验订单记录…';
+      try {
+        const res = await fetch('/api/orders/recover', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || '未找到可恢复的订单，请核对输入内容');
+        statusEl.textContent = data.message || '订单已找回，正在进入对应配置台…';
+        setTimeout(() => enterStudioWithToken(data.accessToken, data.studioUrl, data.template), 420);
+      } catch (err) {
+        statusEl.textContent = err.message;
+        btn.disabled = false;
+      }
+    });
+  }
+
   const initParams = new URLSearchParams(location.search);
   const styleParam = initParams.get('style');
   if (styleParam === 'letter' || styleParam === 'party') {
@@ -829,7 +1014,7 @@
 
   loadStoreInfo().then(() => {
     const checkoutParam = initParams.get('checkout');
-    if (checkoutParam === 'pay' || checkoutParam === 'redeem') {
+    if (checkoutParam === 'pay' || checkoutParam === 'redeem' || checkoutParam === 'recover') {
       openCheckout(checkoutParam, styleParam === 'letter' ? 'letter' : '');
       history.replaceState(null, '', location.pathname);
     }

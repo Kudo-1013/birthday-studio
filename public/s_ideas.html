@@ -3,7 +3,7 @@
 <style>.embed body{padding:0!important;margin:0!important;background:#000!important;overflow:hidden}.embed .bar,.embed h1,.embed h2,.embed .tip,.embed #tabs,.embed [role=group],.embed .prog2,.embed .titles,.embed .covers{display:none!important}.embed .wrap{max-width:none!important;gap:0!important;margin:0!important;padding:0!important}.embed .stage{border-radius:0!important;box-shadow:none!important;max-height:none!important}.embed *{cursor:url(assets/shared-sounds-and-cursor/hand2.webp) 23 1,pointer!important}</style></head><body>
 <title>新环节小样</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="assets/fonts/lc.css" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="assets/fonts/lc.css">
 <style>
 :root{
   --bg:#efede9; --fg:#1e1c1a; --soft:#5d5852; --line:#d8d3cb; --card:#faf9f6;
@@ -981,7 +981,7 @@ function pickArrive(){   /* 网站最后：礼物到了 */
   var t = cap("叮咚——<br>你的礼物到了", W * .58, H * .2, H * .08); t.style.zIndex = 35;
   var k = S.k * 1.15, p = boxGroup(stage, k, W * .3 - 318 * k, H * .98 - 524 * k); p.g.style.zIndex = 33; applyPick(p, S.c);
   p.g.animate([{transform:"translateY(80%)"}, {transform:"translateY(-3%)", offset:.8}, {transform:"none"}], {duration:1200, delay:500, easing:"cubic-bezier(.3,1,.5,1)", fill:"backwards"});
-  later(function(){ var c2 = cap("去" + ((window.CFG && CFG.door) || "门口") + "看看？", W * .58, H * .48, H * .06); c2.style.zIndex = 35; }, 1600);
+  later(function(){ var c2 = cap("", W * .58, H * .48, H * .06); c2.textContent = "去" + ((window.CFG && CFG.door) || "门口") + "看看？"; c2.style.zIndex = 35; }, 1600);
 }
 
 /* ===== ⑨ 小时候的合影 ===== */

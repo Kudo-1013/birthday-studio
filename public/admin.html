@@ -15,7 +15,7 @@
   <section id="login-view" class="login-view">
     <div class="login-card">
       <h1 id="login-heading">商家经营与收款管理台</h1>
-      <p class="login-sub" id="login-sub">管理支付宝在线收款状态、微信收款码、定制售价、顾客订单、兑换码与已发布网站。</p>
+      <p class="login-sub" id="login-sub">管理支付宝在线收款状态、微信收款码、定制售价、顾客订单、兑换码、已发布网站与顾客反馈。</p>
       <form id="admin-login-form">
         <label class="field" id="setup-token-field" hidden>
           <span>一次性安装口令（见服务端启动终端或 .env）</span>
@@ -81,6 +81,7 @@
         <button type="button" class="a-tab" data-tab="orders" role="tab" aria-selected="false">顾客订单管理 <span class="tab-badge tabular" id="orders-badge" hidden>0</span></button>
         <button type="button" class="a-tab" data-tab="codes" role="tab" aria-selected="false">兑换码 / 卡密</button>
         <button type="button" class="a-tab" data-tab="sites" role="tab" aria-selected="false">已发布专属网址</button>
+        <button type="button" class="a-tab" data-tab="feedback" role="tab" aria-selected="false">顾客反馈 <span class="tab-badge tabular" id="feedback-badge" hidden>0</span></button>
       </nav>
 
       <!-- TAB 1: PAYMENT CHANNELS & SETTINGS -->
@@ -173,11 +174,11 @@
 
           <div class="form-grid">
             <label class="field">
-              <span>奶油手账派对售价（元，默认 29.9）</span>
+              <span>星愿派对售价（元，默认 29.9）</span>
               <input type="number" id="set-price" step="0.01" min="0.01" max="9999" required>
             </label>
             <label class="field">
-              <span>给你的一封信售价（元，默认 59.9）</span>
+              <span>岁岁信笺售价（元，默认 59.9）</span>
               <input type="number" id="set-letter-price" step="0.01" min="0.01" max="9999" required>
             </label>
             <label class="field">
@@ -242,8 +243,8 @@
             <label class="field">
               <span>适用风格款式</span>
               <select id="gen-template">
-                <option value="letter">给你的一封信 · ¥59.9 (B-开头)</option>
-                <option value="party">奶油手账派对 · ¥29.9 (A-开头)</option>
+                <option value="letter">岁岁信笺 · ¥59.9 (B-开头)</option>
+                <option value="party">星愿派对 · ¥29.9 (A-开头)</option>
               </select>
             </label>
             <label class="field">
@@ -275,6 +276,24 @@
           <h2>已发布的专属生日网址</h2>
           <p class="card-sub">查看所有已发布的顾客页面与访问浏览量（每份定制发布后已自动锁定，不可再次修改）。</p>
           <div id="sites-table-wrap" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: CUSTOMER FEEDBACK -->
+      <section class="a-panel" data-panel="feedback">
+        <div class="surface">
+          <div class="orders-head">
+            <div>
+              <h2>顾客意见反馈收件箱</h2>
+              <p class="card-sub">顾客在主页「意见反馈」中提交的疑问、异常反馈与功能建议会实时同步到这里，便于你回复、标记已处理或补充进常见问题。</p>
+            </div>
+            <div class="order-filters" id="feedback-filters" role="group" aria-label="按反馈状态筛选">
+              <button type="button" class="of-btn ff-btn is-active" data-fb-filter="all">全部</button>
+              <button type="button" class="of-btn ff-btn" data-fb-filter="open">待处理</button>
+              <button type="button" class="of-btn ff-btn" data-fb-filter="resolved">已处理</button>
+            </div>
+          </div>
+          <div id="feedback-list" class="feedback-list"></div>
         </div>
       </section>
     </main>
