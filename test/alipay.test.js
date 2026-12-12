@@ -2,6 +2,17 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+// Process-local fixture. Never read merchant keys, send requests or require a developer sandbox file.
+const { generateKeyPairSync } = require('node:crypto');
+const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
+Object.assign(process.env, {
+  ALIPAY_ENV: 'production', ALIPAY_APP_ID: '2026000000000000',
+  ALIPAY_PRIVATE_KEY: keys.privateKey.export({type:'pkcs1',format:'der'}).toString('base64'),
+  ALIPAY_PUBLIC_KEY: keys.publicKey.export({type:'spki',format:'der'}).toString('base64'),
+  ALIPAY_SELLER_ID: '20881001', ALIPAY_GATEWAY: 'http://127.0.0.1:3000/gateway.do',
+  ALIPAY_NOTIFY_URL: 'http://localhost:3000/api/alipay/notify',
+  ALIPAY_RETURN_URL: 'http://localhost:3000/payment/alipay/return'
+});
 const alipay = require('../lib/alipay.js');
 
 test('fixed-point decimal amount helpers prevent floating-point drift', () => {
@@ -108,4 +119,14 @@ test('verifyNotifySignature and verifySyncReturnSignature reject invalid or miss
     alipay.verifySyncReturnSignature({ app_id: cfg.appId, out_trade_no: 'ORD1', sign: 'bad-sig', sign_type: 'RSA2' }).ok,
     false
   );
+});
+
+test('callback environment and existing trade identity must match, logs exclude buyer fields', () => {
+  const config = { appId:'123', sellerId:'456', mode:'production' };
+  const order = { orderId:'ORD1', amount:'29.90', alipayMode:'production', alipayTradeNo:'T1' };
+  const params = { app_id:'123', seller_id:'456', out_trade_no:'ORD1', total_amount:'29.90', trade_no:'T1' };
+  assert.equal(alipay.notifyBusinessFieldsMatch(order, params, config), true);
+  assert.equal(alipay.notifyBusinessFieldsMatch(order, {...params, trade_no:'T2'}, config), false);
+  assert.equal(alipay.notifyBusinessFieldsMatch(order, params, {...config, mode:'sandbox'}), false);
+  assert.deepEqual(alipay.sanitizeNotifyParams({...params, buyer_email:'private', sign:'private', sign_type:'RSA2'}), {sign_type:'RSA2'});
 });

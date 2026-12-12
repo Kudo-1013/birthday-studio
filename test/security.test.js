@@ -504,6 +504,11 @@ test('payment notify webhook and simulate-pay enforce secret, provider, exact am
     });
     assert.equal(missingAmountWh.status, 400);
 
+    const forwarded = await fetch(srv.baseUrl + '/api/orders/' + order.orderId + '/simulate-pay', {
+      method:'POST', headers: {Cookie:ownerCookie, 'x-forwarded-for':'192.0.2.1'}
+    });
+    assert.equal(forwarded.status, 403);
+
     // 6. Legitimate owner can simulate-pay in sandbox mode
     const ownerSim = await fetch(`${srv.baseUrl}/api/orders/${order.orderId}/simulate-pay`, {
       method: 'POST',
@@ -531,8 +536,12 @@ test('responses include security headers, immutable asset caching, and zero bloc
     const homeRes = await fetch(`${srv.baseUrl}/`);
     assert.equal(homeRes.status, 200);
     assert.equal(homeRes.headers.get('x-content-type-options'), 'nosniff');
-    assert.equal(homeRes.headers.get('referrer-policy'), 'same-origin');
-    assert.equal(homeRes.headers.get('x-frame-options'), null);
+    assert.equal(homeRes.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(homeRes.headers.get('x-frame-options'), 'SAMEORIGIN');
+    assert.match(homeRes.headers.get('content-security-policy'), /frame-ancestors 'self'/);
+    const privateRes = await fetch(srv.baseUrl + '/api/studio/session');
+    assert.match(privateRes.headers.get('cache-control'), /no-store/);
+    assert.match(privateRes.headers.get('x-robots-tag'), /noindex/);
 
     const fontRes = await fetch(`${srv.baseUrl}/assets/fonts/alfa.css`);
     assert.equal(fontRes.status, 200);
@@ -585,12 +594,22 @@ test('scheduled unlock gate, passcode lock, and recipient replies enforce server
       headers: { 'x-access-token': accessToken, Cookie: ownerCookie }
     }).then(r => r.json());
 
+    const form = new FormData();
+    form.append('file', new Blob([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')], {type:'image/png'}), 'note.png');
+    const upload = await fetch(srv.baseUrl + '/api/studio/upload?kind=photo', {
+      method:'POST', headers: { Cookie: ownerCookie, 'x-access-token': accessToken }, body: form
+    }).then(r => r.json());
+    assert.match(upload.url, /^\/uploads\/m_[a-f0-9]{30}\//);
+    const media = (cookie = '') => fetch(srv.baseUrl + upload.url, {headers: {Cookie: cookie}});
+    assert.equal((await media()).status, 404);
+    assert.equal((await media(ownerCookie)).status, 200);
     // 1. Publish #1 with future scheduled unlock + passcode enabled
     const futureIso = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
     const cfg1 = {
       ...sess.config,
       recipient: '小满',
       sender: '阿哲',
+      letterMode: 'image', letterImage: upload.url,
       access: {
         unlockAt: futureIso,
         lockTitle: '零点惊喜倒计时',
@@ -631,6 +650,7 @@ test('scheduled unlock gate, passcode lock, and recipient replies enforce server
       body: JSON.stringify({ passcode: '0520' })
     });
     assert.equal(earlyUnlock.status, 403);
+    assert.equal((await media()).status, 404);
 
     const earlyReply = await fetch(`${srv.baseUrl}/api/sites/gate-test-1/replies`, {
       method: 'POST',
@@ -690,6 +710,12 @@ test('scheduled unlock gate, passcode lock, and recipient replies enforce server
       body: JSON.stringify({ passcode: '0520' })
     });
     assert.equal(okUnlock.status, 200);
+    assert.equal((await media()).status, 404);
+    const grant = okUnlock.headers.get('set-cookie').split(';')[0];
+    assert.equal((await media(grant + 'x')).status, 404);
+    const granted = await media(grant);
+    assert.equal(granted.status, 200);
+    assert.match(granted.headers.get('cache-control'), /no-store/);
     const unlockedData = await okUnlock.json();
     assert.equal(unlockedData.locked, false);
     assert.ok(unlockedData.unlockToken);
@@ -742,7 +768,7 @@ test('scheduled unlock gate, passcode lock, and recipient replies enforce server
   }
 });
 
-test('self-service order recovery validates paid state, enforces CSRF, and rebinds browser cleanly', async () => {
+test('self-service order recovery validates paid state, enforces CSRF and requires the original browser without taking over drafts', async () => {
   const fs = require('node:fs');
   const tmpDir = createTempServerInstance(['ADMIN_PASSWORD=SecPass!2026']);
   let srv;
@@ -773,10 +799,11 @@ test('self-service order recovery validates paid state, enforces CSRF, and rebin
     assert.equal(createRes.status, 201);
     const order = await createRes.json();
 
+    const ownerCookie = createRes.headers.get('set-cookie').split(';')[0];
     // Pending order cannot be recovered yet (409)
     const pendingRecover = await fetch(`${srv.baseUrl}/api/orders/recover`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { Cookie: ownerCookie, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: order.payCode })
     });
     assert.equal(pendingRecover.status, 409);
@@ -789,27 +816,38 @@ test('self-service order recovery validates paid state, enforces CSRF, and rebin
     });
     assert.equal(approveRes.status, 200);
 
-    // Brand new browser (no cookie) recovers using 6-char payCode
-    const recoverRes = await fetch(`${srv.baseUrl}/api/orders/recover`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: order.payCode })
-    });
+    async function recover(query, cookie = '') {
+      return fetch(srv.baseUrl + '/api/orders/recover', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ query })
+      });
+    }
+    for (const query of [order.payCode, order.orderId]) {
+      const denied = await recover(query);
+      assert.equal(denied.status, 404);
+      assert.equal((await denied.json()).accessToken, undefined);
+    }
+    const recoverRes = await recover(order.payCode, ownerCookie);
     assert.equal(recoverRes.status, 200);
-    const newBrowserCookie = (recoverRes.headers.get('set-cookie') || '').split(';')[0];
     const recData = await recoverRes.json();
     assert.equal(recData.ok, true);
     assert.equal(recData.template, 'letter');
-    assert.ok(recData.accessToken && newBrowserCookie);
+    assert.ok(recData.accessToken && ownerCookie);
 
-    // Recovered token + new browser cookie immediately works on /api/studio/session
+    // Recovered token + original browser cookie immediately works on /api/studio/session
     const sessRes = await fetch(`${srv.baseUrl}/api/studio/session`, {
-      headers: { 'x-access-token': recData.accessToken, Cookie: newBrowserCookie }
+      headers: { 'x-access-token': recData.accessToken, Cookie: ownerCookie }
     });
     assert.equal(sessRes.status, 200);
     const sessData = await sessRes.json();
     assert.equal(sessData.template, 'letter');
 
+    const takeover = await fetch(srv.baseUrl + '/api/redeem', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({code: sessData.recoveryCode})
+    });
+    assert.equal(takeover.status, 200);
+    assert.equal((await recover(order.orderId, ownerCookie)).status, 403);
     // Unknown query returns 404
     const notFoundRes = await fetch(`${srv.baseUrl}/api/orders/recover`, {
       method: 'POST',

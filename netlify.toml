@@ -1,8 +1,8 @@
 "$schema" = "https://open-api.netlify.com/netlify.schema.json"
 
 [build]
-  publish = "public"
-  command = "echo Birthday Studio build ready"
+  publish = "dist"
+  command = "npm run build"
 
 [build.environment]
   NODE_VERSION = "24"
@@ -27,6 +27,9 @@
   for = "/*"
   [headers.values]
     X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "same-origin"
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "SAMEORIGIN"
+    Content-Security-Policy = "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+    Cross-Origin-Resource-Policy = "same-origin"
     Permissions-Policy = "camera=(), geolocation=()"
 

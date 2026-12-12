@@ -206,7 +206,7 @@
 
         if (data.accessToken) {
           localStorage.setItem(TOKEN_KEY, data.accessToken);
-          const studioUrl = data.studioUrl || `/studio?token=${encodeURIComponent(data.accessToken)}`;
+          const studioUrl = data.studioUrl || `/studio#token=${encodeURIComponent(data.accessToken)}`;
           enterStudioBtn.href = studioUrl;
           enterStudioBtn.hidden = false;
           let left = 3;
@@ -343,7 +343,8 @@
 
       async function verifyReturn() {
         const searchParams = new URLSearchParams(window.location.search);
-        const queryObj = {};
+        history.replaceState(null, '', location.pathname);
+        const queryObj = Object.create(null);
         for (const [k, v] of searchParams.entries()) {
           queryObj[k] = v;
         }

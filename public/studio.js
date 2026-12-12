@@ -420,7 +420,8 @@
   // ==================== HELPERS ====================
 
   function getTokenFromUrlOrStorage() {
-    const q = new URLSearchParams(location.search).get('token');
+    const q = new URLSearchParams(location.hash.slice(1)).get('token') || new URLSearchParams(location.search).get('token');
+    if (q) history.replaceState(null, '', location.pathname);
     if (q) return q.trim();
     return (localStorage.getItem(TOKEN_KEY) || '').trim();
   }
@@ -1495,13 +1496,10 @@
       accessToken = data.accessToken;
       localStorage.setItem(TOKEN_KEY, accessToken);
       if (data.template === 'letter') {
-        location.replace(`/studio/letter?token=${encodeURIComponent(accessToken)}`);
+        location.replace(`/studio/letter#token=${encodeURIComponent(accessToken)}`);
         return { ok: true, redirected: true };
       }
-      const cleanUrl = `${location.pathname}?token=${encodeURIComponent(accessToken)}`;
-      if (location.search !== `?token=${encodeURIComponent(accessToken)}`) {
-        history.replaceState(null, '', cleanUrl);
-      }
+
 
       config = schema.normalizePartyConfig(data.config);
       serverDraftVersion = Number.isInteger(data.draftVersion) ? data.draftVersion : 0;

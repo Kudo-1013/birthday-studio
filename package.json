@@ -8,6 +8,8 @@
   },
   "scripts": {
     "start": "node server.js",
+    "build": "node scripts/build-public.js",
+    "preview": "npm run build && node scripts/preview.js",
     "dev": "node server.js",
     "test": "node --test test/alipay.test.js test/security.test.js test/concurrency.test.js"
   },
@@ -23,6 +25,7 @@
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
+    "esbuild": "0.28.1",
     "netlify-cli": "^27.25.0"
   }
 }

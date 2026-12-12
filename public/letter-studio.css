@@ -2,15 +2,15 @@
   box-sizing: border-box;
 }
 :root {
-  --bg: #f4f5f8;
-  --card: #ffffff;
-  --fg: #1d1d1f;
-  --soft: #5a6477;
-  --line: #d6dce6;
-  --field: #f7f8fb;
-  --accent: #2f55a4;
+  --bg: #f6eedf;
+  --card: #fffdf7;
+  --fg: #37281f;
+  --soft: #6b584a;
+  --line: #ddcdb7;
+  --field: #fcf7ef;
+  --accent: #a53224;
   --accent-ink: #ffffff;
-  --accent-soft: #e3eaf8;
+  --accent-soft: #f9e4db;
   --red: #c8322a;
   --ok: #2a7a52;
   --stage: #0f1115;
@@ -26,9 +26,9 @@
     --soft: #9aa4b7;
     --line: #2d3543;
     --field: #141922;
-    --accent: #8fb0f2;
-    --accent-ink: #0e1830;
-    --accent-soft: #1f2b45;
+    --accent: #ffaba2;
+    --accent-ink: #351c19;
+    --accent-soft: #472927;
     --red: #f0766e;
     --ok: #6fcf9b;
     --stage: #000000;
@@ -918,3 +918,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, .tile:focus-v
   height: 36px;
 }
 
+
+.top h1,.gate-card h1 {font-family:Georgia,"Noto Serif SC","Songti SC",serif;color:var(--accent)}
+.gate-card .gate-lock-icon {font-size:0;width:112px;height:72px;border-radius:0;background:center/contain no-repeat url(/assets/travel-map/plane.webp)}

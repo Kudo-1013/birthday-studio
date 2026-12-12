@@ -59,6 +59,11 @@ function resolvePublicDir() {
     path.resolve(__dirname, '..'),
     path.resolve(__dirname, '..', '..')
   ];
+  if (process.env.NETLIFY === 'true' || process.env.SERVE_DIST === '1') {
+    for (const dir of candidates) {
+      if (fs.existsSync(path.join(dir, 'dist', 'index.html'))) return path.join(dir, 'dist');
+    }
+  }
   for (const dir of candidates) {
     if (fs.existsSync(path.join(dir, 'public', 'index.html'))) {
       return path.join(dir, 'public');
@@ -108,7 +113,7 @@ function normalizeConfigForTemplate(template, raw) {
 
 function studioUrlForToken(token, template, origin = '') {
   const base = normalizeTemplate(template) === 'letter' ? '/studio/letter' : '/studio';
-  return `${origin}${base}?token=${encodeURIComponent(token)}`;
+  return `${origin}${base}#token=${encodeURIComponent(token)}`;
 }
 
 function ownGet(map, key) {
@@ -416,9 +421,17 @@ function evaluateSiteLock(template, config) {
 }
 
 // Baseline security headers (keep microphone enabled for candle blowing and allow preview framing)
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'self'; base-uri 'self'; object-src 'none'");
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  if (/^\/(?:api|studio|admin|uploads|p|payment|demo)(?:\/|$)/i.test(req.path)) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, noimageindex');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Netlify-CDN-Cache-Control', 'no-store');
+  }
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'camera=(), geolocation=()');
   next();
 });
@@ -432,7 +445,7 @@ app.use(async (req, _res, next) => {
       || p.startsWith('/shared/')
       || p.startsWith('/s_')
       || p.startsWith('/bgm')
-      || /\.(?:css|js|svg|png|jpg|jpeg|webp|ico|woff2?|mp3)$/i.test(p)
+      || (!p.startsWith('/uploads/') && /\.(?:css|js|svg|png|jpg|jpeg|webp|ico|woff2?|mp3)$/i.test(p))
     ) {
       return next();
     }
@@ -770,7 +783,7 @@ app.post('/api/alipay/notify', express.urlencoded({ extended: false, limit: '2mb
   };
 
   try {
-    if (!params.app_id || !params.sign || !params.out_trade_no) {
+    if (Object.values(params).some(value => typeof value !== 'string') || (params.sign_type && params.sign_type !== 'RSA2') || !params.trade_no || !params.app_id || !params.sign || !params.out_trade_no) {
       return fail('missing required notify parameters');
     }
 
@@ -781,7 +794,7 @@ app.post('/api/alipay/notify', express.urlencoded({ extended: false, limit: '2mb
 
     const db = getDb();
     const order = db.orders.find(o => o.orderId === params.out_trade_no);
-    if (!order || !alipay.notifyBusinessFieldsMatch(order, params, sigCheck.config)) {
+    if (!order || order.channel !== 'alipay-webpay' || !alipay.notifyBusinessFieldsMatch(order, params, sigCheck.config)) {
       return fail('order lookup or business field verification failed');
     }
 
@@ -857,8 +870,41 @@ function setSafeMediaHeaders(res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
 }
+// New uploads use an opaque folder. Keep existing links without disclosing more of the editing token.
+function mediaFolder(token) {
+  return 'm_' + crypto.createHash('sha256').update(token).digest('hex').slice(0, 30);
+}
+
+function containsMedia(value, path) {
+  if (typeof value === 'string') return value === path;
+  return Boolean(value && typeof value === 'object' && Object.values(value).some(v => containsMedia(v, path)));
+}
+
+function canReadMedia(req) {
+  const { folder, filename } = req.params;
+  if (!/^(?:m_[a-f0-9]{30}|tk_[a-z0-9]{13})$/.test(folder)) return false;
+  const db = getDb();
+  const owner = Object.values(db.entitlements).find(ent => ent?.accessToken && (
+    folder === ent.accessToken.slice(0, 16) || folder === mediaFolder(ent.accessToken)
+  ));
+  if (!owner || owner.takedown) return false;
+  if (!owner.revoked && owner.boundBrowserId && owner.boundBrowserId === getBrowserCookie(req)) return true;
+
+  // A recipient may see only files referenced in the current published revision.
+  const site = ownGet(db.sites, owner.slug);
+  if (!site || site.accessToken !== owner.accessToken ||
+      !containsMedia(site.config, '/uploads/' + folder + '/' + filename)) return false;
+  const lock = evaluateSiteLock(site.template, site.config);
+  if (!lock.locked) return true;
+  if (lock.lockType !== 'passcode') return false;
+  const prefix = 'bd_media_' + site.slug + '=';
+  const cookie = (req.headers.cookie || '').split(';').map(v => v.trim()).find(v => v.startsWith(prefix));
+  return verifySiteUnlockToken(cookie?.slice(prefix.length), site.slug, site.config.access.passcode);
+}
+
 app.get('/uploads/:folder/:filename', async (req, res, next) => {
   try {
+    if (!canReadMedia(req)) return res.status(404).json({ error: '媒体文件不存在。' });
     const item = await readPublicUpload(req.params.folder, req.params.filename);
     if (!item) return res.status(404).json({ error: '媒体文件不存在。' });
     const detected = detectImageFile(item.buffer) || detectAudioFile(item.buffer);
@@ -868,8 +914,7 @@ app.get('/uploads/:folder/:filename', async (req, res, next) => {
     setSafeMediaHeaders(res);
     res.setHeader('Content-Type', detected.mime || item.mime || 'application/octet-stream');
     res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    res.setHeader('Netlify-CDN-Cache-Control', 'public, max-age=31536000, immutable, durable');
+    res.setHeader('Cache-Control', 'private, no-store');
 
     const totalLen = item.buffer.length;
     const rangeHeader = req.headers.range;
@@ -952,7 +997,7 @@ function getBrowserCookie(req) {
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
     if (key === BROWSER_COOKIE_NAME) {
-      const val = decodeURIComponent(part.slice(idx + 1).trim());
+      const val = part.slice(idx + 1).trim();
       if (/^br_[a-f0-9]{24}$/.test(val)) return val;
     }
   }
@@ -963,7 +1008,7 @@ function ensureBrowserCookie(req, res) {
   let id = getBrowserCookie(req);
   if (!id) {
     id = 'br_' + crypto.randomBytes(12).toString('hex');
-    const isHttps = Boolean(req.secure || req.protocol === 'https');
+    const isHttps = req.secure || getConfiguredPublicOrigin().startsWith('https://');
     const secureFlag = isHttps ? '; Secure' : '';
     res.append(
       'Set-Cookie',
@@ -975,7 +1020,7 @@ function ensureBrowserCookie(req, res) {
 
 // Auth middleware: Studio access token + same-browser binding check
 async function requireEntitlement(req, res, next) {
-  const token = (req.headers['x-access-token'] || req.query.token || '').toString().trim();
+  const token = (req.headers['x-access-token'] || '').toString().trim();
   if (!token) {
     return res.status(401).json({ error: '缺少定制通行证，请先完成付款或兑换解锁。', code: 'NO_TOKEN' });
   }
@@ -997,6 +1042,9 @@ async function requireEntitlement(req, res, next) {
       if (dEnt && !dEnt.boundBrowserId) dEnt.boundBrowserId = newBrowserId;
     });
     req.entitlement = ownGet(getDb().entitlements, token);
+    if (!req.entitlement || req.entitlement.revoked || req.entitlement.boundBrowserId !== newBrowserId) {
+      return res.status(403).json({ error: '请重新核验接力码。', code: 'BROWSER_MISMATCH' });
+    }
   } else if (ent.boundBrowserId !== reqBrowserId) {
     return res.status(403).json({
       error: '该定制通行证已在其他浏览器接管编辑。如需切回当前浏览器，请重新输入兑换码 / 接力码即可同步云端草稿继续修改。',
@@ -1145,9 +1193,19 @@ app.get('/p/:slug', (req, res) => {
 app.get('/api/store', (req, res) => {
   res.json({
     ...getPublicSettings(),
+    sandboxMode: Boolean(getDb().settings.sandboxMode && localSimulationAllowed(req)),
     alipayOnline: alipay.getPublicAlipayStatus(getOrigin(req))
   });
 });
+
+function localSimulationAllowed(req) {
+  const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+  return !netlifyGetContext && process.env.NETLIFY !== 'true' && process.env.NODE_ENV !== 'production'
+    && !getConfiguredPublicOrigin() && local.includes(req.socket.remoteAddress)
+    && ['localhost', '127.0.0.1', '[::1]'].includes(req.hostname)
+    && !req.headers.forwarded && !req.headers['x-forwarded-for']
+    && alipay.getAlipayMode() === 'sandbox';
+}
 
 function hasValidAdminToken(req) {
   const token = (req.headers['x-admin-token'] || '').toString().trim();
@@ -1187,14 +1245,7 @@ async function queryAndSyncAlipayOrder(orderOrId) {
 
   if (q.businessState === 'PAID') {
     if (!alipay.queryResultMatchesOrder(currentOrder, q)) {
-      if (needsMetaUpdate) {
-        await commitDbMutation(draft => {
-          const o = draft.orders.find(x => x.orderId === orderId);
-          if (!o) return;
-          if (q.tradeNo) o.alipayTradeNo = q.tradeNo;
-          if (q.tradeStatus) o.alipayTradeStatus = q.tradeStatus;
-        });
-      }
+      // A mismatched response must not change the transaction identity used by later queries.
       return {
         ...q,
         order: getDb().orders.find(o => o.orderId === orderId),
@@ -2256,7 +2307,7 @@ app.post('/api/orders', requireSameOriginIfPresent, orderCreateLimiter, async (r
     wechatQrUrl: settings.wechatQrUrl || '',
     alipayAccountHint: settings.alipayAccountHint || '',
     wechatAccountHint: settings.wechatAccountHint || '',
-    sandboxMode: Boolean(settings.sandboxMode)
+    sandboxMode: Boolean(settings.sandboxMode && localSimulationAllowed(req))
   });
 });
 
@@ -2398,7 +2449,7 @@ app.post('/api/orders/:orderId/submit-proof', requireSameOriginIfPresent, alipay
     if (!detected) {
       return res.status(400).json({ error: '文件内容校验未通过，仅支持真实的 JPG / PNG / WebP / GIF / AVIF 图片。' });
     }
-    savedProofFile = `proof-${Date.now()}-${randomId('', 6)}${detected.ext}`;
+    savedProofFile = `proof-${Date.now()}-${crypto.randomBytes(16).toString('hex')}${detected.ext}`;
     await savePrivateProof(savedProofFile, req.file.buffer, detected.mime);
   }
 
@@ -2475,7 +2526,7 @@ app.post('/api/orders/:orderId/submit-proof', requireSameOriginIfPresent, alipay
 
 app.post('/api/orders/:orderId/simulate-pay', requireSameOriginIfPresent, alipayActionLimiter, async (req, res) => {
   const db = getDb();
-  if (!db.settings.sandboxMode) {
+  if (!db.settings.sandboxMode || !localSimulationAllowed(req)) {
     return res.status(403).json({ error: '当前已关闭本地模拟付款，请通过真实收款或兑换码解锁。' });
   }
   const order = db.orders.find(o => o.orderId === req.params.orderId);
@@ -2537,7 +2588,7 @@ const redeemAttempts = new Map();
 const REDEEM_WINDOW_MS = 15 * 60 * 1000;
 const REDEEM_MAX_FAILS = 12;
 
-app.post('/api/redeem', async (req, res) => {
+app.post('/api/redeem', requireSameOriginIfPresent, async (req, res) => {
   const ip = getClientIp(req);
   const nowMs = Date.now();
   const attemptRec = redeemAttempts.get(ip);
@@ -2645,7 +2696,7 @@ app.post('/api/redeem', async (req, res) => {
   });
 });
 
-// Self-service order / studio access recovery via Alipay trade no, merchant order ID, or 6-char pay code
+// A payment reference locates an order only within its original browser. Never transfer a draft here.
 app.post('/api/orders/recover', requireSameOriginIfPresent, orderRecoverLimiter, async (req, res) => {
   const rawQuery = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
   if (rawQuery.length < 6 || rawQuery.length > 80) {
@@ -2655,8 +2706,9 @@ app.post('/api/orders/recover', requireSameOriginIfPresent, orderRecoverLimiter,
   const upper = normalized.toUpperCase();
 
   const db = getDb();
+  const browserId = getBrowserCookie(req);
   const matchedOrder = db.orders.find(o => {
-    if (!o || o.archived) return false;
+    if (!browserId || o.creatorBrowserId !== browserId || o.archived) return false;
     const byTradeNo = o.alipayTradeNo && String(o.alipayTradeNo).trim() === normalized;
     const byOrderId = o.orderId && String(o.orderId).trim().toUpperCase() === upper;
     const byPayCode = o.payCode && String(o.payCode).trim().toUpperCase() === upper;
@@ -2665,7 +2717,7 @@ app.post('/api/orders/recover', requireSameOriginIfPresent, orderRecoverLimiter,
 
   if (!matchedOrder) {
     return res.status(404).json({
-      error: '未查询到对应订单，请核对支付宝交易号、订单号或 6 位付款备注码后重试。'
+      error: '当前浏览器未找到可恢复的订单。请在原下单浏览器重试，或使用接力码。'
     });
   }
 
@@ -2681,38 +2733,17 @@ app.post('/api/orders/recover', requireSameOriginIfPresent, orderRecoverLimiter,
     });
   }
 
-  const ent = ownGet(db.entitlements, matchedOrder.accessToken);
-  if (!ent || ent.revoked) {
-    return res.status(403).json({
-      error: '该订单对应的通行证已失效或已作废。'
-    });
+  const ent = getRecoverableOrderEntitlement(matchedOrder, db);
+  if (!ent || ent.takedown || (ent.boundBrowserId && ent.boundBrowserId !== browserId)) {
+    return res.status(403).json({ error: '当前浏览器无法继续编辑，请使用有效的接力码或联系商家。' });
   }
-
-  const browserId = ensureBrowserCookie(req, res);
-  const result = await commitDbMutation(draft => {
-    const dEnt = ownGet(draft.entitlements, matchedOrder.accessToken);
-    if (!dEnt || dEnt.revoked) {
-      const err = new Error('该订单对应的通行证已失效或已作废。');
-      err.statusCode = 403;
-      throw err;
-    }
-    const tpl = normalizeTemplate(dEnt.template || matchedOrder.template);
-    dEnt.boundBrowserId = browserId;
-    dEnt.recoveryCode = dEnt.recoveryCode || dEnt.redeemCode || allocateUniqueRecoveryCode(draft, tpl);
-    dEnt.updatedAt = new Date().toISOString();
-    return {
-      template: tpl,
-      recoveryCode: dEnt.recoveryCode
-    };
-  });
-
+  const template = normalizeTemplate(ent.template || matchedOrder.template);
   res.json({
     ok: true,
     orderId: matchedOrder.orderId,
-    template: result.template,
-    accessToken: matchedOrder.accessToken,
-    studioUrl: studioUrlForToken(matchedOrder.accessToken, result.template),
-    recoveryCode: result.recoveryCode,
+    template,
+    accessToken: ent.accessToken,
+    studioUrl: studioUrlForToken(ent.accessToken, template),
     message: '已找回你的专属订单与云端草稿，正在进入配置台…'
   });
 });
@@ -2727,7 +2758,7 @@ app.post('/api/payment/notify/:provider', async (req, res) => {
     return res.status(403).json({ error: '当前未启用该自动支付回调通道。' });
   }
 
-  const providedSecret = (req.headers['x-webhook-secret'] || req.body?.webhookSecret || '').toString();
+  const providedSecret = (req.headers['x-webhook-secret'] || '').toString();
   if (!gateway.notifySecret || !timingSafeEqualText(providedSecret, gateway.notifySecret)) {
     return res.status(403).json({ error: 'Invalid webhook signature or secret.' });
   }
@@ -2973,7 +3004,7 @@ app.post('/api/studio/upload', requireEntitlement, requireUnpublished, (req, res
       });
     }
     try {
-      const folderName = req.entitlement.accessToken.slice(0, 16);
+      const folderName = mediaFolder(req.entitlement.accessToken);
       const filename = `${Date.now()}-${randomId('', 6)}${detected.ext}`;
       const url = await savePublicUpload(folderName, filename, req.file.buffer, detected.mime);
       res.json({
@@ -3214,9 +3245,6 @@ app.get('/api/sites/:slug', async (req, res) => {
     nlCtx.waitUntil(viewPromise);
   }
 
-  res.setHeader('Cache-Control', 'public, max-age=60');
-  res.setHeader('Netlify-CDN-Cache-Control', 'public, max-age=31536000, durable');
-  res.setHeader('Netlify-Cache-Tag', `site-${slug}`);
   res.json({
     slug: site.slug,
     template,
@@ -3274,6 +3302,12 @@ app.post('/api/sites/:slug/unlock', requireSameOriginIfPresent, siteUnlockLimite
   const unlockToken = access.passcodeEnabled && access.passcode
     ? signSiteUnlockToken(slug, access.passcode)
     : '';
+  if (unlockToken) {
+    res.cookie('bd_media_' + slug, unlockToken, {
+      httpOnly: true, sameSite: 'lax', path: '/uploads/', maxAge: 86400000,
+      secure: req.secure || getConfiguredPublicOrigin().startsWith('https://')
+    });
+  }
 
   res.setHeader('Cache-Control', 'no-store');
   res.json({
@@ -3578,6 +3612,9 @@ app.get('/api/admin/dashboard', requireAdmin, (req, res) => {
 
 app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   const body = req.body || {};
+  if (body.sandboxMode && !localSimulationAllowed(req)) {
+    return res.status(403).json({ error: '仅允许在本机沙箱环境开启模拟付款。' });
+  }
   const newPwd = typeof body.newPassword === 'string' ? body.newPassword.trim() : '';
   if (newPwd) {
     if (newPwd.length < 8) {

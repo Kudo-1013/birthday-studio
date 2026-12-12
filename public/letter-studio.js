@@ -1990,7 +1990,7 @@
         throw new Error(data.error || '激活码无效或已被使用');
       }
       localStorage.setItem(TOKEN_KEY, data.accessToken);
-      window.location.replace(data.studioUrl || `/studio/letter?token=${encodeURIComponent(data.accessToken)}`);
+      window.location.replace(data.studioUrl || `/studio/letter#token=${encodeURIComponent(data.accessToken)}`);
     } catch (err) {
       errEl.textContent = err.message;
       btn.disabled = false;
@@ -2120,7 +2120,8 @@
 
   async function init() {
     const urlParams = new URLSearchParams(window.location.search);
-    const paramToken = (urlParams.get('token') || '').trim();
+    const paramToken = (new URLSearchParams(location.hash.slice(1)).get('token') || urlParams.get('token') || '').trim();
+    if (paramToken) history.replaceState(null, '', '/studio/letter');
     const savedToken = (localStorage.getItem(TOKEN_KEY) || '').trim();
     const candidate = paramToken || savedToken;
 
@@ -2132,15 +2133,13 @@
     try {
       const sess = await loadSession(candidate);
       if (sess.template !== 'letter') {
-        window.location.replace(`/studio?token=${encodeURIComponent(sess.accessToken)}`);
+        window.location.replace(`/studio#token=${encodeURIComponent(sess.accessToken)}`);
         return;
       }
       accessToken = sess.accessToken;
       sessionMeta = sess;
       localStorage.setItem(TOKEN_KEY, accessToken);
-      if (paramToken) {
-        history.replaceState(null, '', '/studio/letter');
-      }
+
 
       state = LC.normalizeLetterConfig(sess.config);
       draftVersion = Number(sess.draftVersion || 0);

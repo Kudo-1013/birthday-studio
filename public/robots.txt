@@ -1,0 +1,13 @@
+User-agent: *
+Disallow: /admin
+Disallow: /studio
+Disallow: /api/
+Disallow: /payment/
+Disallow: /uploads/
+Disallow: /p/
+
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: CCBot
+User-agent: Google-Extended
+Disallow: /

@@ -12,7 +12,7 @@
     const storageKey = `${ALIPAY_CHECKOUT_KEY}_${template || 'party'}`;
     let key = (sessionStorage.getItem(storageKey) || '').trim();
     if (!key) {
-      key = 'chk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+      key = 'chk_' + Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
       sessionStorage.setItem(storageKey, key);
     }
     return key;
@@ -49,22 +49,22 @@
     party: {
       navMark: '星愿派对',
       themeColor: '#fbf9f5',
-      title: '把祝福，做成一份专属生日网站。',
-      tagline: '自由定制气球、胶卷、信件与音乐，一键生成纯净网址发给 TA。',
+      title: '做成一个网站',
+      tagline: '把合照装进胶卷，把祝福藏进气球。发一个链接，陪 TA 吹蜡烛、看烟花。',
       demoUrl: '/demo',
       previewUrl: '/demo?preview=1',
-      chromeUrl: 'birthday / p / for-you',
-      bentoTitle: '每一处细节，都由你定义。'
+      chromeUrl: '竖屏互动 · 7 幕',
+      bentoTitle: '为 TA 准备的派对细节'
     },
     letter: {
       navMark: '岁岁信笺',
       themeColor: '#f4efe6',
-      title: '把心意，写成一封会互动的生日信。',
-      tagline: '自由定制礼盒、拍立得、旅行地图、刮刮乐、拼贴蛋糕与专属音乐，一键生成网址发给 TA。',
+      title: '写进一封信',
+      tagline: '把走过的城市连成航线，把约定写成礼券。发一个链接，让 TA 亲手拆开这封生日信。',
       demoUrl: '/demo/letter',
       previewUrl: '/demo/letter?preview=1',
-      chromeUrl: 'letter / p / for-you',
-      bentoTitle: '九大关卡，每一处细节都由你定义。'
+      chromeUrl: '横屏互动 · 9 关',
+      bentoTitle: '把回忆藏进九个惊喜'
     }
   };
 
@@ -144,10 +144,10 @@
     const navMarkEl = $('#nav-style-mark');
     if (navMarkEl) navMarkEl.textContent = meta.navMark;
 
-    $('#hero-title').textContent = meta.title;
-    $('#hero-tagline').textContent = activeTemplate === 'party' && storeInfo.tagline ? storeInfo.tagline : meta.tagline;
+    $('#hero-line').textContent = meta.title;
+    $('#hero-tagline').textContent = activeTemplate === 'party' && storeInfo.tagline && !/^自由定制气球、胶卷、信件与音乐，一键生成(纯净)?专属网址发给 TA。$/.test(storeInfo.tagline) ? storeInfo.tagline : meta.tagline;
     $('#hero-price-pill').textContent = priceShort;
-    $('#hero-demo-link').href = meta.demoUrl;
+    $('#hero-demo-link').setAttribute('aria-label', '免费试玩' + meta.navMark);
     $('#nav-demo-link').href = meta.demoUrl;
     $('#chrome-open-link').href = meta.demoUrl;
     $('#chrome-url-text').textContent = meta.chromeUrl;
@@ -230,6 +230,20 @@
           location.origin
         );
       }
+    });
+  });
+
+  // Horizontal tabs also work with the keyboard.
+  $$('[role="tablist"]').forEach(list => {
+    const tabs = [...list.querySelectorAll('[role="tab"]')];
+    list.addEventListener('keydown', event => {
+      const at = tabs.indexOf(event.target);
+      if (at < 0) return;
+      const next = {ArrowRight: (at + 1) % tabs.length, ArrowLeft: (at + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1}[event.key];
+      if (next == null) return;
+      event.preventDefault();
+      tabs[next].focus();
+      tabs[next].click();
     });
   });
 
@@ -347,7 +361,7 @@
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
         activeValidToken = saved;
-        link.href = data.studioUrl || (data.template === 'letter' ? `/studio/letter?token=${encodeURIComponent(saved)}` : `/studio?token=${encodeURIComponent(saved)}`);
+        link.href = data.studioUrl || (data.template === 'letter' ? `/studio/letter#token=${encodeURIComponent(saved)}` : `/studio#token=${encodeURIComponent(saved)}`);
         link.hidden = false;
         return saved;
       } else {
@@ -460,7 +474,11 @@
       throw new Error('支付宝网关地址格式异常，已中止跳转。');
     }
 
-    if (actionUrl.protocol !== 'https:' || !ALLOWED_ALIPAY_HOSTS.has(actionUrl.hostname)) {
+    const isProduction = storeInfo.alipayOnline.mode === 'production';
+    if (actionUrl.protocol !== 'https:' || actionUrl.port || actionUrl.username || actionUrl.password ||
+        actionUrl.pathname !== '/gateway.do' || !ALLOWED_ALIPAY_HOSTS.has(actionUrl.hostname) ||
+        isProduction !== (actionUrl.hostname === 'openapi.alipay.com') ||
+        sourceForm.getAttribute('method')?.toLowerCase() !== 'post') {
       throw new Error('检测到非官方支付宝收银台地址，已中止跳转。');
     }
 
@@ -494,7 +512,7 @@
     container.appendChild(msgBox);
 
     const safeForm = document.createElement('form');
-    safeForm.method = (sourceForm.getAttribute('method') || 'POST').toUpperCase() === 'GET' ? 'GET' : 'POST';
+    safeForm.method = 'POST';
     safeForm.action = actionUrl.toString();
     safeForm.style.display = 'none';
 
@@ -524,7 +542,11 @@
     startPollingOrder(order.orderId);
   }
 
+  let orderRequest = 0;
   async function ensureOrder() {
+    const requestId = ++orderRequest;
+    const requestedTemplate = activeTemplate;
+    const requestedChannel = activeChannel;
     if (
       activeOrder &&
       activeOrder.status === 'pending' &&
@@ -546,6 +568,11 @@
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || '订单创建失败，请重试');
+    if (requestId !== orderRequest || requestedTemplate !== activeTemplate || requestedChannel !== activeChannel ||
+        data.channel !== requestedChannel || data.template !== requestedTemplate) {
+      throw new Error('款式或付款方式已切换，请以当前订单为准。');
+    }
+    $('#checkout-status-msg').textContent = '';
     activeOrder = data;
     $('#modal-amount').textContent = `${activeOrder.currency || '¥'}${Number(activeOrder.amount).toFixed(2)}`;
     $('#modal-pay-code').textContent = activeOrder.payCode;
@@ -567,8 +594,8 @@
     localStorage.removeItem(LAST_WECHAT_ORDER_KEY);
     localStorage.setItem(TOKEN_KEY, token);
     const fallbackUrl = template === 'letter'
-      ? `/studio/letter?token=${encodeURIComponent(token)}`
-      : `/studio?token=${encodeURIComponent(token)}`;
+      ? `/studio/letter#token=${encodeURIComponent(token)}`
+      : `/studio#token=${encodeURIComponent(token)}`;
     location.href = studioUrl || fallbackUrl;
   }
 
@@ -651,7 +678,7 @@
       localStorage.setItem(TOKEN_KEY, recovered.accessToken);
       const link = $('#resume-studio-link');
       if (link) {
-        link.href = recovered.studioUrl || `/studio?token=${encodeURIComponent(recovered.accessToken)}`;
+        link.href = recovered.studioUrl || `/studio#token=${encodeURIComponent(recovered.accessToken)}`;
         link.hidden = false;
       }
       if (savedId) {
@@ -687,7 +714,7 @@
 
   async function openCheckout(mode = 'pay', forcedTemplate = '') {
     if (forcedTemplate === 'party' || forcedTemplate === 'letter') {
-      applyActiveTemplateUI(forcedTemplate, { reloadIframe: false });
+      applyActiveTemplateUI(forcedTemplate);
     }
     setModalTab(mode);
     syncModalTemplateUI();
@@ -702,7 +729,7 @@
       if (pendingWechat && pendingWechat.status === 'pending' && pendingWechat.proofSubmitted) {
         activeChannel = 'wechat';
         if (pendingWechat.template === 'party' || pendingWechat.template === 'letter') {
-          applyActiveTemplateUI(pendingWechat.template, { reloadIframe: false });
+          applyActiveTemplateUI(pendingWechat.template);
         }
         renderChannelQr();
         showWechatWaitingView(pendingWechat);
@@ -736,7 +763,7 @@
     btn.addEventListener('click', async () => {
       const nextTpl = btn.dataset.modalTemplate === 'letter' ? 'letter' : 'party';
       if (nextTpl === activeTemplate) return;
-      applyActiveTemplateUI(nextTpl, { reloadIframe: false });
+      applyActiveTemplateUI(nextTpl);
       $('#checkout-waiting-view').hidden = true;
       renderChannelQr();
       if (!isAlipayOnlineActive()) {
@@ -789,6 +816,8 @@
     const btn = $('#alipay-online-pay-btn');
     const statusEl = $('#alipay-online-status');
     btn.disabled = true;
+    const requestedTemplate = activeTemplate;
+    const displayedAmount = getPriceFor(requestedTemplate).toFixed(2);
     statusEl.textContent = '正在创建支付宝订单…';
     try {
       const previousOrderId = localStorage.getItem(LAST_ALIPAY_ORDER_KEY) || '';
@@ -812,12 +841,20 @@
         localStorage.setItem(LAST_ALIPAY_ORDER_KEY, data.orderId);
         $('#alipay-check-last-btn').hidden = false;
       }
+      if (!modal.open || !isAlipayOnlineActive() || requestedTemplate !== activeTemplate ||
+          !document.querySelector('[data-modal-pane="pay"]').classList.contains('is-active')) {
+        throw new Error('付款操作已取消，请重新核对款式。');
+      }
+      if (data.template !== requestedTemplate || Number(data.amount).toFixed(2) !== displayedAmount ||
+          data.mode !== storeInfo.alipayOnline.mode) {
+        throw new Error('订单款式、金额或支付环境发生变化，请刷新后重新确认。');
+      }
       if (!data.paymentHtml) {
         throw new Error('服务端未返回支付表单，请检查支付宝配置。');
       }
       statusEl.textContent = '正在跳转支付宝收银台…';
-      modal.close();
       submitAlipayFormHtml(data.paymentHtml);
+      modal.close();
     } catch (err) {
       statusEl.textContent = err.message;
       btn.disabled = false;
@@ -877,7 +914,7 @@
   });
 
   $('#copy-pay-code').addEventListener('click', async () => {
-    if (!activeOrder) return;
+    if (!activeOrder || activeOrder.channel !== activeChannel || activeOrder.template !== activeTemplate) return;
     try {
       await navigator.clipboard.writeText(activeOrder.payCode);
       $('#copy-pay-code').textContent = '已复制';

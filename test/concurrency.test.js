@@ -1439,7 +1439,7 @@ test('dual-template pricing, LETTER redeem, audio upload, custom BGM publish wit
     }).then(r => r.json());
     assert.equal(genRes.ok, true);
     const letterCode = genRes.created[0].code;
-    assert.match(letterCode, /^B-[A-Z0-9]{6}$/);
+    assert.match(letterCode, /^B-[A-Z0-9]{16}$/);
 
     // 4. Redeem letter code & verify template + studioUrl
     const redeemRes = await fetch(`${srv.baseUrl}/api/redeem`, {
@@ -1451,7 +1451,7 @@ test('dual-template pricing, LETTER redeem, audio upload, custom BGM publish wit
     const cookie = (redeemRes.headers.get('set-cookie') || '').split(';')[0];
     const redeemData = await redeemRes.json();
     assert.equal(redeemData.template, 'letter');
-    assert.ok(redeemData.studioUrl && redeemData.studioUrl.startsWith('/studio/letter?token='));
+    assert.ok(redeemData.studioUrl && redeemData.studioUrl.startsWith('/studio/letter#token='));
 
     const studioHeaders = {
       'x-access-token': redeemData.accessToken,
@@ -1529,6 +1529,11 @@ test('dual-template pricing, LETTER redeem, audio upload, custom BGM publish wit
     assert.equal(siteApi.config.tripMap, 'china');
     assert.equal(siteApi.config.bgm.mode, 'custom');
     assert.equal(siteApi.config.bgm.url, audioUp.url);
+    assert.match(siteApiRes.headers.get('cache-control'), /no-store/);
+    assert.equal((await fetch(srv.baseUrl + photoUp.url)).status, 200);
+    const segment = await fetch(srv.baseUrl + audioUp.url, {headers: {Range:'bytes=0-3'}});
+    assert.equal(segment.status, 206);
+    assert.equal((await segment.arrayBuffer()).byteLength, 4);
     assert.equal(siteApi.config.bgm.title, '测试配乐');
     assert.equal(siteApi.config.bgm.volume, 0.4);
 
@@ -1728,7 +1733,7 @@ test('cross-browser single-active-device takeover preserves cloud draft, issues 
     const partySess = await fetch(`${srv.baseUrl}/api/studio/session`, {
       headers: { 'x-access-token': appRes.accessToken, Cookie: ordCookie }
     }).then(r => r.json());
-    assert.match(partySess.recoveryCode, /^A-[A-Z0-9]{6}$/);
+    assert.match(partySess.recoveryCode, /^A-[A-Z0-9]{16}$/);
 
     const partyTakeover = await fetch(`${srv.baseUrl}/api/redeem`, {
       method: 'POST',

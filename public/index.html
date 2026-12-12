@@ -9,16 +9,18 @@
   <meta property="og:title" content="定制专属生日网站 · 星愿派对 &amp; 岁岁信笺">
   <meta property="og:description" content="把祝福做成一份可打开、可互动的专属生日网站。支持在线实时编辑，一键生成纯净网址发给 TA。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231d1d1f'/%3E%3Cpath d='M11 25h18v6H11zM14 18h12v7H14z' fill='%23ffffff'/%3E%3Cpath d='M20 10v8' stroke='%23e8b7c3' stroke-width='2.6'/%3E%3Cellipse cx='20' cy='8' rx='2' ry='3.5' fill='%23f5c878'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/tokens.css?v=20261212">
-  <link rel="stylesheet" href="/landing.css?v=20261212">
-  <script src="/landing.js?v=20261212" defer></script>
+  <link rel="stylesheet" href="/tokens.css?v=20261212b">
+  <link rel="stylesheet" href="/landing.css?v=20261212b">
+  <script src="/landing.js?v=20261212b" defer></script>
 </head>
 <body data-active-style="party">
   <header class="site-nav">
+    <a class="skip-link" href="#preview">跳到互动预览</a>
     <div class="nav-inner">
-      <a href="#top" class="nav-brand" id="nav-style-mark">星愿派对</a>
+      <a href="#top" class="nav-brand" aria-label="Birthday Studio 首页"><svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 38h36M9 38V24q1-6 15-6t15 6v14M9 25q4 10 10 1 5 10 10 0 6 9 10-1M24 18v-6m-10 8v-5m20 5v-5"/><path fill="currentColor" stroke="none" d="M24 1q-7 9 0 9t0-9M14 6q-6 7 0 7t0-7m20 0q-6 7 0 7t0-7"/></svg>Birthday <i>Studio</i></a>
       <nav class="nav-links" aria-label="主导航">
         <a href="/demo" id="nav-demo-link" target="_blank" rel="noopener" class="nav-link nav-hide-sm">在线体验</a>
+        <a href="#order" class="nav-link nav-hide-sm">款式与价格</a>
         <a href="#faq" class="nav-link nav-hide-sm">常见问题</a>
         <a href="#feedback" class="nav-link nav-hide-sm">意见反馈</a>
         <a id="resume-studio-link" class="nav-link" href="/studio" hidden>我的定制</a>
@@ -33,47 +35,66 @@
   <main id="top">
     <!-- SCREEN 1: STYLE SWITCHER + HERO + LIVE SHOWCASE -->
     <section class="hero">
-      <div class="container hero-header">
+      <div class="paper"><div class="container hero-header">
+        <div class="hero-copy">
         <div class="style-switcher" role="tablist" aria-label="选择生日网站款式">
           <button type="button" class="style-tab is-active" data-style-switch="party" role="tab" aria-selected="true">
-            <span>星愿派对</span>
+            <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 38h36M9 38V24q1-6 15-6t15 6v14M9 25q4 10 10 1 5 10 10 0 6 9 10-1M24 18v-6m-10 8v-5m20 5v-5"/><path fill="currentColor" stroke="none" d="M24 1q-7 9 0 9t0-9M14 6q-6 7 0 7t0-7m20 0q-6 7 0 7t0-7"/></svg><span>星愿派对</span>
             <strong class="tabular" id="pill-price-party">¥29.9</strong>
           </button>
           <button type="button" class="style-tab" data-style-switch="letter" role="tab" aria-selected="false">
-            <span>岁岁信笺</span>
+            <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="7" width="26" height="19" rx="3"/><path d="M4 8l12 10L28 8M4 25l9-9m6 0 9 9"/></svg><span>岁岁信笺</span>
             <strong class="tabular" id="pill-price-letter">¥59.9</strong>
           </button>
         </div>
 
-        <h1 id="hero-title">把祝福，做成一份专属生日网站。</h1>
-        <p class="hero-sub" id="hero-tagline">自由定制气球、胶卷、信件与音乐，一键生成纯净网址发给 TA。</p>
+        <h1 id="hero-title">把<em>生日快乐<svg viewBox="0 0 270 20" preserveAspectRatio="none" aria-hidden="true"><path d="M4 15Q113 -5 266 9Q145 3 42 18" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg></em>，<br><span id="hero-line">做成一个网站</span><svg viewBox="0 0 70 68" class="draw-heart" aria-hidden="true"><path d="M19 59C-6 4 22-4 27 31 52-10 84 11 19 59L23 51" stroke="currentColor" fill="none" stroke-width="4.3" stroke-linejoin="round" stroke-linecap="round"/></svg></h1>
+        <p class="hero-sub" id="hero-tagline">把合照装进胶卷，把祝福藏进气球。发一个链接，陪 TA 吹蜡烛、看烟花。</p>
 
         <div class="hero-cta">
           <button type="button" class="btn btn-primary btn-lg hero-cta-main" data-open-checkout="pay">
-            <span>立即定制此款</span>
+            <span>开始定制</span>
             <span class="cta-sep" aria-hidden="true">·</span>
             <span class="tabular" id="hero-price-pill">¥29.9</span>
           </button>
-          <a href="/demo" id="hero-demo-link" target="_blank" rel="noopener" class="hero-text-link">全屏体验示例 ↗</a>
-          <button type="button" class="hero-text-link hero-text-muted" data-open-checkout="redeem">输入激活码</button>
+          <a href="#preview" id="hero-demo-link" class="btn btn-lg hero-demo"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5 3q0-2 2-1l11 7q1.5 1 0 2L7 18q-2 1-2-1Z"/></svg>免费试玩</a>
         </div>
-      </div>
-
-      <div class="container showcase-wrap">
-        <div class="preview-frame">
-          <div class="preview-bar">
-            <span class="preview-path" id="chrome-url-text">birthday / p / for-you</span>
-            <a href="/demo" id="chrome-open-link" target="_blank" rel="noopener" class="preview-open">新窗口打开 ↗</a>
+        </div>
+        <div class="artwork" aria-hidden="true">
+          <div class="collage party-art">
+            <div class="gingham"></div>
+            <svg class="sketch" viewBox="0 0 560 500" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M109 330c-42 40 54 62 10 88s-35-24-9-8 15 46-18 58" stroke="#ae4357" stroke-width="2"/>
+              <path d="M67 142l7 20 17 6-16 6-6 23-6-22-16-6 15-7zM481 219l6 15 13 4-14 5-5 17-5-16-14-6 14-4zM415 427l5 10 10 4-10 4-5 11-4-11-11-4 11-4z" stroke="#b34154" stroke-width="3"/>
+              <path d="M130 106l-21-19m38 9-6-26m-19 54-26-4M442 326q19-18 24 4t26-1M168 389l-13 16M158 378l-20 5" stroke="#dc8662" stroke-width="5"/>
+              <path d="M68 253q-27-10-12-26t-4-26M437 99q26-8 20 13t23 10" stroke="#598b82" stroke-width="4"/>
+            </svg>
+            <img class="balloon-type" src="/assets/birthday-stickers/hbs.webp" alt="" draggable="false">
+            <img class="party-cake" src="/assets/wish-cake/cake.webp" alt="" draggable="false">
+            <img class="foil-heart" src="/assets/birthday-stickers/heart.webp" alt="" draggable="false">
+            <img class="gold-star" src="/assets/birthday-stickers/starGoldBig.webp" alt="" draggable="false">
+            <img class="red-star" src="/assets/birthday-stickers/starRed.webp" alt="" draggable="false">
+            <img class="sun-star" src="/assets/birthday-stickers/starDoodle.webp" alt="" draggable="false">
           </div>
-          <div class="device-screen" id="device-screen">
-            <div class="screen-loader" id="screen-loader" aria-hidden="true">
-              <span class="screen-loader-dot"></span>
-              <span>正在载入互动预览…</span>
-            </div>
-            <iframe id="hero-live-iframe" src="/demo?preview=1" title="生日网站真实互动预览" loading="eager"></iframe>
+          <div class="collage letter-art">
+            <div class="stationery"></div>
+            <img class="ticket" src="/assets/travel-map/ticket.webp" alt="" draggable="false">
+            <img class="parcel" src="/assets/gift-envelope/closed.webp" alt="" draggable="false">
+            <img class="plane" src="/assets/travel-map/plane.webp" alt="" draggable="false">
+            <img class="felt" src="/assets/birthday-stickers/starFelt.webp" alt="" draggable="false">
+            <img class="post-star" src="/assets/birthday-stickers/starRed.webp" alt="" draggable="false">
+            <svg class="sketch" viewBox="0 0 560 500" fill="none" stroke-linecap="round" stroke="#a73526" stroke-width="2.5">
+              <path stroke-dasharray="7 7" d="M380 378c110 73 156-62 87-40-36 12 30 57 46-34q7-41-27-73"/>
+              <path d="M92 207q-46-55-48-15-1 23 56 38 44-54 15-56-20-2-23 33Z"/>
+            </svg>
           </div>
         </div>
+      </div></div>
 
+      <div class="container showcase-wrap" id="preview">
+        <div class="preview-head"><h2 id="nav-style-mark">星愿派对</h2><span id="chrome-url-text">竖屏互动 · 7 幕</span>
+          <a href="/demo" id="chrome-open-link" target="_blank" rel="noopener" class="preview-open">全屏体验 ↗</a>
+        </div>
         <!-- Party 7-Chapter Dock -->
         <div class="chapter-dock" id="dock-party" role="tablist" aria-label="切换星愿派对预览章节">
           <button type="button" class="dock-btn is-active" data-jump="welcome" role="tab" aria-selected="true">开场</button>
@@ -97,6 +118,15 @@
           <button type="button" class="dock-btn" data-jump-letter="cake" role="tab" aria-selected="false">拼贴蛋糕</button>
           <button type="button" class="dock-btn" data-jump-letter="gift" role="tab" aria-selected="false">礼物到了</button>
         </div>
+        <div class="preview-frame">
+          <div class="device-screen" id="device-screen">
+            <div class="screen-loader" id="screen-loader" aria-hidden="true">
+              <span class="screen-loader-dot"></span>
+              <span>正在载入互动预览…</span>
+            </div>
+            <iframe id="hero-live-iframe" src="/demo?preview=1" title="生日网站真实互动预览" loading="eager"></iframe>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -108,17 +138,17 @@
         <!-- HIGHLIGHTS A: 星愿派对 -->
         <div class="feature-grid" id="bento-party">
           <article class="feature-item">
-            <span class="feature-num tabular">01</span>
+            <img class="feature-art" src="/assets/birthday-stickers/cupcake.webp" alt="" draggable="false">
             <h3>气球与吹蜡烛</h3>
             <p>自由编写每颗气球里的隐藏文案、吹灭蜡烛后的告白与彩蛋，内置 4 套主题配色随时切换。</p>
           </article>
           <article class="feature-item">
-            <span class="feature-num tabular">02</span>
+            <img class="feature-art" src="/assets/filmstrip/can.webp" alt="" draggable="false">
             <h3>胶卷与火漆信</h3>
             <p>批量上传合照并为每一格写下故事，支持长文排版的火漆信封，或直接上传真实手写信照片。</p>
           </article>
           <article class="feature-item">
-            <span class="feature-num tabular">03</span>
+            <img class="feature-art" src="/assets/birthday-stickers/heart.webp" alt="" draggable="false">
             <h3>专属旋律与短链</h3>
             <p>支持上传你们的本地歌曲或选用内置旋律，一键生成纯净无推广的专属网址与二维码。</p>
           </article>
@@ -127,17 +157,17 @@
         <!-- HIGHLIGHTS B: 岁岁信笺 -->
         <div class="feature-grid" id="bento-letter" hidden>
           <article class="feature-item">
-            <span class="feature-num tabular">01</span>
+            <img class="feature-art" src="/assets/birthday-stickers/cam.webp" alt="" draggable="false">
             <h3>拆礼、拍立得与刮刮乐</h3>
             <p>亲手拆开礼盒点亮年龄气球、为寿星拍立得戴上生日帽、刮开好运签并抽礼券，支持按需开关章节。</p>
           </article>
           <article class="feature-item">
-            <span class="feature-num tabular">02</span>
+            <img class="feature-art" src="/assets/travel-map/plane.webp" alt="" draggable="false">
             <h3>三套旅行地图与登机牌</h3>
             <p>内置世界地图、中国地图与手绘小火车地图，输入城市自动匹配坐标绘出航线，抵达终点领取专属登机牌。</p>
           </article>
           <article class="feature-item">
-            <span class="feature-num tabular">03</span>
+            <img class="feature-art" src="/assets/cake-collage/cakest.webp" alt="" draggable="false">
             <h3>手写拼贴蛋糕与音乐</h3>
             <p>写下多张祝福纸条拼成生日蛋糕，搭配合影锁屏壁纸、门铃找礼物彩蛋与自定义上传 BGM。</p>
           </article>
@@ -149,15 +179,15 @@
     <section class="purchase-band" id="order">
       <div class="container">
         <div class="section-head">
-          <h2 class="section-title">两款风格，一次定制永久专属。</h2>
-          <p class="section-sub">支付宝在线付款秒速解锁，也支持微信扫码核验或直接输入激活码进入配置台。</p>
+          <h2 class="section-title">选一份适合 TA 的生日礼物</h2>
+          <p class="section-sub">支付宝付款后自动核验，微信扫码由商家确认。已有激活码可直接使用。</p>
         </div>
 
         <div class="dual-pricing-grid">
           <article class="plan-card" id="plan-card-party">
             <div class="plan-head">
               <div>
-                <h3>星愿派对</h3>
+                <img class="plan-art" src="/assets/birthday-stickers/starGoldBig.webp" alt="" draggable="false"><h3>星愿派对</h3>
                 <span class="plan-kind">7 幕竖屏互动手账</span>
               </div>
               <span class="plan-price tabular" id="card-price-party">¥29.9</span>
@@ -174,7 +204,7 @@
           <article class="plan-card" id="plan-card-letter">
             <div class="plan-head">
               <div>
-                <h3>岁岁信笺</h3>
+                <img class="plan-art" src="/assets/travel-map/plane.webp" alt="" draggable="false"><h3>岁岁信笺</h3>
                 <span class="plan-kind">9 关横屏互动礼书</span>
               </div>
               <span class="plan-price tabular" id="card-price-letter">¥59.9</span>
@@ -194,7 +224,7 @@
           <p class="purchase-meta">
             <span>支持凭接力码跨设备续写草稿</span>
             <span>·</span>
-            <span>支持 2 次正式发布（发布后可再修改 1 次）</span>
+            <span>首次发布后，还能修改并更新一次</span>
             <span>·</span>
             <span>手机与电脑自适应</span>
           </p>
@@ -213,12 +243,12 @@
         <div class="faq-list">
           <details class="faq-item" open>
             <summary>「星愿派对」和「岁岁信笺」有什么区别？怎么选？</summary>
-            <p>「星愿派对」（¥29.9）是 7 幕竖屏互动手账，包含吹蜡烛、戳气球、拉胶卷、拆礼物、火漆信与烟花，轻巧温馨，适合手机竖屏发给朋友或恋人。「岁岁信笺」（¥59.9）是 9 关横屏互动礼书，包含拆礼盒、拍立得戴生日帽、胶卷、世界/中国/小火车三套旅行地图与登机牌、刮刮乐、抽礼券、合影与拼贴蛋糕，内容更丰富且支持开关关卡。你可以先点击页面上方的“在线体验”免费试玩全部效果。</p>
+            <p>喜欢轻松热闹的氛围，选「星愿派对」。手机竖屏就能吹蜡烛、戳气球、看烟花。想慢慢翻看共同回忆，选「岁岁信笺」。横屏展开旅行地图，还能抽礼券、拼蛋糕。两款都能在上方免费试玩。</p>
           </details>
 
           <details class="faq-item">
             <summary>付款后多久能开始制作？手机和电脑都能编辑吗？</summary>
-            <p>使用支付宝在线付款后，系统会在几秒内自动验证并解锁进入专属配置台；选择微信扫码付款并提交核验后，由商家人工确认放行。手机和电脑浏览器都支持编辑与实时预览，如果需要上传较多照片，使用电脑编辑会更顺手。</p>
+            <p>支付宝付款后，系统核验到账再解锁配置台。微信扫码付款并提交核验后，由商家人工确认。手机和电脑浏览器都支持编辑与实时预览，如果需要上传较多照片，使用电脑编辑会更顺手。</p>
           </details>
 
           <details class="faq-item">
@@ -228,12 +258,12 @@
 
           <details class="faq-item">
             <summary>正式发布后还能修改吗？生成的网址能保存多久？</summary>
-            <p>每份定制通行证在正式发布前都可以不限次数保存草稿和预览；正式发布支持最多 2 次，也就是首次发布后如果你发现错别字、想换照片或微调音乐，还可以修改并重新发布更新 1 次。成品网页链接长期有效，不会过期失效。</p>
+            <p>每份定制通行证在正式发布前都可以不限次数保存草稿和预览；正式发布支持最多 2 次，也就是首次发布后如果你发现错别字、想换照片或微调音乐，还可以修改并重新发布更新 1 次。发布后请保存专属链接和二维码，重要照片与文字也请保留原件。</p>
           </details>
 
           <details class="faq-item">
             <summary>我上传的照片和祝福隐私安全吗？别人能搜到吗？</summary>
-            <p>页面没有公开广场或榜单入口，也不会被搜索引擎随意收录，只有收到你专属短链或二维码的人才能打开查看。你上传的图片和文案仅用于渲染这份生日页面。</p>
+            <p>网站没有公开作品列表。默认情况下，拿到链接的人都能打开和转发作品。涉及私人照片时，建议设置访问口令，分开发送链接和口令。请勿上传敏感资料或分享编辑用的接力码。</p>
           </details>
 
           <details class="faq-item">
@@ -243,7 +273,7 @@
 
           <details class="faq-item">
             <summary>支付时遇到页面未自动跳转，或清理浏览器后想找回订单怎么办？</summary>
-            <p>如果支付宝扣款完成后页面没有自动跳回配置台，或换设备/清缓存后忘记了接力码，可以点击「立即定制」并切换到「找回订单」标签，输入支付宝账单中的交易号/商家订单号或微信 6 位备注码，系统会直接核验并恢复配置台进度。若仍有问题或需要售后处理，请在下方「意见反馈」留言，我会第一时间跟进。</p>
+            <p>请在下单时使用的浏览器里打开「找回订单」，输入交易号、订单号或付款备注码。换了设备或清除了浏览器数据，请用接力码或原激活码继续编辑。两者都遗失时，请通过下方反馈联系商家核验，避免重复付款。</p>
           </details>
         </div>
       </div>
@@ -254,7 +284,7 @@
       <div class="container feedback-shell">
         <div class="feedback-intro">
           <h2 class="section-title section-title-left">意见反馈</h2>
-          <p class="section-sub section-sub-left">上面没有解决你的疑问，或者在使用过程中遇到了任何不便？写下来直接发给我，每一条留言我都会在后台认真查看。</p>
+          <p class="section-sub section-sub-left">遇到问题或有新点子，欢迎留言。需要回复时请留下联系方式。请勿填写密码、接力码或完整支付凭证。</p>
         </div>
 
         <form id="feedback-form" class="feedback-form" novalidate>
@@ -315,7 +345,7 @@
 
       <div class="segmented-bar" role="tablist">
         <button type="button" class="mode-tab is-active" data-modal-tab="pay" role="tab" aria-selected="true">在线付款</button>
-        <button type="button" class="mode-tab" data-modal-tab="redeem" role="tab" aria-selected="false">激活码 / 兑换码</button>
+        <button type="button" class="mode-tab" data-modal-tab="redeem" role="tab" aria-selected="false">激活码</button>
         <button type="button" class="mode-tab" data-modal-tab="recover" role="tab" aria-selected="false">找回订单</button>
       </div>
 
@@ -336,7 +366,7 @@
           <button type="button" class="channel-btn is-active" data-channel="alipay">
             <span class="ch-dot ch-alipay" aria-hidden="true">支</span>
             <strong>支付宝</strong>
-            <span class="ch-rec-tag">秒速解锁</span>
+
           </button>
           <button type="button" class="channel-btn" data-channel="wechat">
             <span class="ch-dot ch-wechat" aria-hidden="true">微</span>
@@ -368,12 +398,12 @@
             <div class="alipay-online-head">
               <span class="alipay-badge" aria-hidden="true">支</span>
               <div>
-                <strong>推荐优先使用支付宝 · 付款秒速自动解锁</strong>
-                <p>官方收银台直连，支持电脑与手机浏览器付款，无需等待人工审核，付款后自动进入对应配置台。</p>
+                <strong>付款后自动核验</strong>
+                <p>请在支付宝收银台核对商户和金额。付款后回到本页即可查询订单。</p>
               </div>
             </div>
             <button type="button" class="btn btn-alipay btn-lg btn-block" id="alipay-online-pay-btn">
-              立即前往支付宝付款 · <span class="tabular" id="alipay-pay-btn-price">¥29.90</span>
+              支付宝付款 · <span class="tabular" id="alipay-pay-btn-price">¥29.90</span>
             </button>
             <button type="button" class="btn btn-outline btn-sm btn-block" id="alipay-check-last-btn" hidden>
               我已完成付款，立即查询订单状态
@@ -383,7 +413,7 @@
         </div>
 
         <div id="wechat-prefer-alipay-tip" class="prefer-alipay-banner" hidden>
-          <span>微信扫码付款需等待人工核验，<strong>推荐优先使用支付宝</strong>（付款后自动秒速解锁）。</span>
+          <span>微信扫码付款需等待人工核验，<strong>推荐优先使用支付宝</strong>（付款后自动核验）。</span>
           <button type="button" class="prefer-alipay-switch" id="switch-to-alipay-btn">改用支付宝 ›</button>
         </div>
 
@@ -437,7 +467,7 @@
       <!-- TAB 2: REDEEM / ACTIVATION CODE -->
       <div class="modal-pane" data-modal-pane="redeem">
         <form id="redeem-form" class="redeem-form">
-          <input type="text" id="redeem-input" placeholder="输入兑换码 / 接力码（如 A-XXXXXX 或 B-XXXXXX）" autocomplete="off" required>
+          <input type="text" id="redeem-input" aria-label="激活码或接力码" placeholder="输入激活码、兑换码或接力码" autocomplete="off" required>
           <button type="submit" class="btn btn-primary btn-lg btn-block" id="redeem-submit-btn">立即解锁配置台</button>
           <p id="redeem-status" class="checkout-status" role="status" aria-live="polite"></p>
           <p id="redeem-sandbox-tip" class="redeem-tip" hidden></p>
@@ -447,10 +477,10 @@
       <!-- TAB 3: SELF-SERVICE ORDER RECOVERY -->
       <div class="modal-pane" data-modal-pane="recover">
         <form id="recover-form" class="redeem-form">
-          <input type="text" id="recover-input" class="recover-input" placeholder="输入支付宝交易号、订单号或 6 位备注码" maxlength="64" autocomplete="off" required>
+          <input type="text" id="recover-input" aria-label="原浏览器的订单凭据" class="recover-input" placeholder="交易号、订单号或付款备注码" maxlength="64" autocomplete="off" required>
           <button type="submit" class="btn btn-primary btn-lg btn-block" id="recover-submit-btn">查询并恢复配置台</button>
           <p id="recover-status" class="checkout-status" role="status" aria-live="polite"></p>
-          <p class="redeem-tip">清缓存、换设备或忘记接力码时，凭已付款订单的支付宝交易号、商家订单号（ord_…）或 6 位备注码即可自助找回。</p>
+          <p class="redeem-tip">仅限原下单浏览器。换设备或清除数据后，请在「激活码」中输入接力码，或联系商家核验。</p>
         </form>
       </div>
     </div>

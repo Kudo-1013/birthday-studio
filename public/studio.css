@@ -1,4 +1,19 @@
-/* Studio Workbench — Clean Apple / macOS Inspired 3-Pane Editor */
+/* 星愿派对 */
+:root {
+  --bg-subtle:#faf1ea;
+  --bg-wash:#fffbf6;
+  --ink-primary:#402628;
+  --ink-secondary:#715859;
+  --ink-muted:#796566;
+  --accent:#ad3149;
+  --accent-hover:#882238;
+  --accent-blue:#9f3445;
+  --focus-ring:0 0 0 3px #ad31492e;
+}
+.gate-screen,.studio-header {background-image:linear-gradient(#fff6eeee,#fff6eeee),url(/assets/shared-artwork/paper.webp)}
+.sh-title,.gate-card h1 {font-family:Georgia,"Noto Serif SC","Songti SC",serif;color:var(--accent)}
+.gate-card::before {content:"";display:block;height:74px;margin-bottom:12px;background:center/contain no-repeat url(/assets/birthday-stickers/cupcake.webp)}
+.gate-card .gate-lock-icon {display:none}
 
 /* ==================== PAYWALL GATE ==================== */
 .gate-screen {
@@ -96,7 +111,7 @@
   flex: none;
   height: 54px;
   padding: 0 20px;
-  background: rgba(255, 255, 255, 0.88);
+  background-color: #fff7f1;
   backdrop-filter: saturate(180%) blur(18px);
   border-bottom: 1px solid var(--hairline);
   display: flex;
@@ -230,8 +245,8 @@
 }
 .m-tab:hover { background: rgba(0, 0, 0, 0.04); color: var(--ink-primary); }
 .m-tab.is-active {
-  background: #ffffff;
-  color: var(--ink-primary);
+  background: #fff9f7;
+  color: var(--accent);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.07);
 }
 .m-tab.is-active .m-num { color: var(--ink-primary); }

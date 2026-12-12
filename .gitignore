@@ -6,3 +6,4 @@ data/db.json
 data/db.json.*.tmp
 data/uploads/
 data/private/
+dist/
