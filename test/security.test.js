@@ -420,7 +420,8 @@ test('feedback submission, CSRF origin check, and admin inbox workflow work secu
     assert.equal(delRes.status, 200);
   } finally {
     if (srv) srv.child.kill();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await new Promise(r => setTimeout(r, 120));
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 80 });
   }
 });
 
@@ -514,7 +515,8 @@ test('payment notify webhook and simulate-pay enforce secret, provider, exact am
     assert.ok(simData.accessToken);
   } finally {
     if (srv) srv.child.kill();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await new Promise(r => setTimeout(r, 120));
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 80 });
   }
 });
 
@@ -542,7 +544,8 @@ test('responses include security headers, immutable asset caching, and zero bloc
     assert.doesNotMatch(tokensCss, /fonts\.googleapis\.com/i);
   } finally {
     if (srv) srv.child.kill();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await new Promise(r => setTimeout(r, 120));
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 80 });
   }
 });
 
@@ -734,7 +737,8 @@ test('scheduled unlock gate, passcode lock, and recipient replies enforce server
     assert.equal(afterDel.replies.length, 0);
   } finally {
     if (srv) srv.child.kill();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await new Promise(r => setTimeout(r, 120));
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 80 });
   }
 });
 
@@ -815,7 +819,8 @@ test('self-service order recovery validates paid state, enforces CSRF, and rebin
     assert.equal(notFoundRes.status, 404);
   } finally {
     if (srv) srv.child.kill();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await new Promise(r => setTimeout(r, 120));
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 80 });
   }
 });
 
