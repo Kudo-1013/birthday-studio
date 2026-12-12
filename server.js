@@ -59,17 +59,16 @@ function resolvePublicDir() {
     path.resolve(__dirname, '..'),
     path.resolve(__dirname, '..', '..')
   ];
-  if (process.env.NETLIFY === 'true' || process.env.SERVE_DIST === '1') {
+  // Netlify Server bundles the HTML under dist/ but may omit the NETLIFY
+  // flag. Its public/ folder only holds imported JS schema modules.
+  const preferDist = process.env.NETLIFY === 'true' || process.env.SERVE_DIST === '1';
+  for (const folder of preferDist ? ['dist', 'public'] : ['public', 'dist']) {
     for (const dir of candidates) {
-      if (fs.existsSync(path.join(dir, 'dist', 'index.html'))) return path.join(dir, 'dist');
+      const root = path.join(dir, folder);
+      if (fs.existsSync(path.join(root, 'index.html'))) return root;
     }
   }
-  for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, 'public', 'index.html'))) {
-      return path.join(dir, 'public');
-    }
-  }
-  return path.join(__dirname, 'public');
+  throw new Error('Missing site HTML. Run npm run build before starting the server.');
 }
 
 const PORT = Number(process.env.PORT) || 3000;
