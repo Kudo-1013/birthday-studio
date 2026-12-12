@@ -12,12 +12,15 @@
   <script src="/shared/letter-config.js?v=20261212" defer></script>
   <script src="/shared/letter-player.js?v=20261212" defer></script>
   <script src="/shared/site-extras.js?v=20261212" defer></script>
+  <link rel="stylesheet" href="/shared/keepsake.css">
+  <script src="/shared/keepsake.js" defer></script>
 </head>
 <body>
   <main class="theater" id="theater">
     <div class="stage-box" id="stage-box"></div>
   </main>
 
+  <button type="button" class="hud-bgm" id="letter-card" hidden>保存生日卡</button>
   <button type="button" class="hud-bgm" id="bgm-toggle" hidden>音乐：开</button>
   <button type="button" class="sx-reply-trigger" id="letter-reply-trigger" hidden>给送礼人留一句话</button>
   <nav class="demo-dock" id="demo-dock" aria-label="示例关卡切换" hidden></nav>
@@ -168,6 +171,13 @@
         activeList = LC.SEGS.filter(s => !s.opt || (activeConfig.on && activeConfig.on[s.id] !== false));
         if (!activeList.length) activeList = [LC.SEGS[0]];
 
+        const cardButton = document.getElementById('letter-card');
+        cardButton.onclick = () => window.BirthdayCard.open('letter', activeConfig, isDemo || isEmbedPreview ? {} : {
+          publishedUrl: siteData.publishedUrl,
+          qrDataUrl: siteData.qrDataUrl,
+          protected: !!unlockToken || !!siteData.config.access?.passcodeEnabled
+        });
+
         function notifyParentReady() {
           if (isEmbedPreview && window.parent !== window) {
             try {
@@ -181,7 +191,10 @@
         player = new LP.Player(document.getElementById('stage-box'), {
           getState: () => activeConfig,
           onHookWindow: w => bgmCtrl.hookWindow(w),
-          onStepChange: seg => renderDemoDock(seg.id),
+          onStepChange: seg => {
+            renderDemoDock(seg.id);
+            cardButton.hidden = seg.id !== activeList[activeList.length - 1].id;
+          },
           onSceneShown: () => notifyParentReady(),
           onError: msg => showError('互动页面加载失败', msg || '网络连接波动，请刷新重试。'),
           onDone: last => {

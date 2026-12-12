@@ -18,6 +18,25 @@ preview.get('/api/sites/demo', (_req, res) => res.json({
 preview.get('/api/sites/demo-letter', (_req, res) => res.json({
   slug:'demo-letter', isDemo:true, template:'letter', config:letter.normalizeLetterConfig(letter.DEFAULT_LETTER_CONFIG)
 }));
+// Fictional customer examples for checking card exports in the local preview only.
+for (const [slug, template, file, config] of [
+  ['for-xiaoman', 'party', 'party.html', party.normalizePartyConfig({
+    recipient:'小满', lockRecipient:true, sender:'阿远',
+    cardWishLine1:'愿每一支蜡烛，都替你记住今天的愿望。',
+    cardWishLine2:'下一次看海，我们还坐同一班列车。'
+  })],
+  ['for-anning', 'letter', 'letter-player.html', letter.normalizeLetterConfig({
+    age:24, bp:{a:'安宁',b:'小禾'}, card:'从一起上学的路口，到隔着时差的晚安，最开心的是每年都能和你说生日快乐。'
+  })]
+]) {
+  preview.get('/p/'+slug, (_req,res)=>res.sendFile(file,{root}));
+  preview.get('/api/sites/'+slug, async (_req,res)=>{
+    const publishedUrl = 'http://127.0.0.1:'+port+'/p/'+slug;
+    const qrDataUrl = await require('qrcode').toDataURL(publishedUrl, {width:320, margin:4});
+    res.json({slug, template, config, publishedUrl, qrDataUrl});
+  });
+}
+
 preview.get('/api/store', (_req, res) => res.json({
   price:29.9, letterPrice:59.9, currency:'¥', merchantName:'本地预览',
   alipayOnline:{enabled:true, mode:'sandbox'}

@@ -52,6 +52,13 @@ html, body {
   cursor: pointer;
   transition: opacity 0.2s, background 0.2s;
 }
+#letter-card {
+  right: auto;
+  left: max(12px, env(safe-area-inset-left, 12px));
+  color: #fffaf0;
+  background: #a53540;
+  padding: 8px 16px;
+}
 .hud-bgm:hover {
   background: rgba(20, 20, 24, 0.8);
 }

@@ -1526,6 +1526,8 @@ test('dual-template pricing, LETTER redeem, audio upload, custom BGM publish wit
     const siteApi = await siteApiRes.json();
     assert.equal(siteApi.template, 'letter');
     assert.equal(siteApi.config.age, 26);
+    assert.equal(siteApi.publishedUrl, srv.baseUrl + '/p/letter-test-site');
+    assert.ok(siteApi.qrDataUrl.startsWith('data:image/png;base64,'));
     assert.equal(siteApi.config.tripMap, 'china');
     assert.equal(siteApi.config.bgm.mode, 'custom');
     assert.equal(siteApi.config.bgm.url, audioUp.url);

@@ -194,7 +194,7 @@ body[data-active-style="letter"] {
 [data-active-style="party"] .letter-art,[data-active-style="letter"] .party-art {display:none}
 .collage img {position:absolute;filter:drop-shadow(2px 6px 3px #63301f29)}
 .gingham {position:absolute;width:64%;height:69%;left:18%;top:18%;border-radius:49% 51% 46% 54%;transform:rotate(-10deg);background: repeating-linear-gradient(0deg,#db646821 0 13px,transparent 13px 26px),repeating-linear-gradient(90deg,#db646821 0 13px,transparent 13px 26px),#fff8ecba}
-.party-cake {width:54%;left:23%;bottom:4%}
+.party-cake {width:57%;left:21.5%;bottom:1%}
 .balloon-type {width:61%;top:3%;left:20%;transform:rotate(-8deg)}
 .foil-heart {width:22%;left:6%;top:46%;transform:rotate(-16deg)}
 .gold-star {width:18%;left:74%;top:22%;transform:rotate(18deg)}
@@ -1062,7 +1062,25 @@ body[data-active-style="letter"] {
 .dock-btn {min-height:44px;font-size:15px}
 .dock-btn.is-active {color:var(--theme-accent);font-weight:600}
 .highlights {border:none}
-.feature-art {display:block;height:65px;max-width:115px;object-fit:contain;margin-bottom:17px;transform:rotate(-8deg);filter:drop-shadow(1px 4px 2px #63301f21)}
+.feature-art {
+  position:relative; margin-bottom:20px; width:100%; aspect-ratio:3/1.12;
+  border-radius:16px; color:#cf8766; background:#faeae0;
+}
+.feature-art svg {position:absolute;inset:0;width:100%;height:100%}
+.feature-art img {position:absolute;top:11%;height:78%;width:33%;object-fit:contain;filter:drop-shadow(2px 4px 2px #63301f24)}
+.feature-art img:first-of-type {left:4%;transform:rotate(-10deg)}
+.feature-art img:last-of-type {right:5%;transform:rotate(10deg)}
+.art-2,.art-5 {background:#e6eee7;color:#67908a}
+.art-2 img:first-of-type {left:6%;transform:rotate(-15deg)}
+.art-2 img:last-of-type,.art-3 img:last-of-type {width:35%}
+.art-3,.art-4 {background:#f9e4e6;color:#c27075}
+#bento-letter .feature-art {background-image:linear-gradient(#9e775412 1px,transparent 1px),linear-gradient(90deg,#9e775412 1px,transparent 1px);background-size:17px 17px}
+.art-4 img:nth-of-type(2) {left:33%;top:18%;transform:rotate(5deg)}
+.art-4 img:last-of-type {right:3%;width:27%;transform:rotate(15deg)}
+.art-5 img:nth-of-type(2) {left:35%;width:28%;top:0;transform:rotate(-13deg);z-index:1}
+.art-5 img:last-of-type {right:4%;width:36%;top:21%}
+.art-5 img:first-of-type {width:37%}
+@media(max-width:760px){.feature-art{max-height:150px;margin-bottom:12px}}
 .feature-item {border-top:none;padding-top:0}
 .plan-head > div {display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:12px}
 .plan-head h3,.plan-kind {grid-column:2;white-space:nowrap}

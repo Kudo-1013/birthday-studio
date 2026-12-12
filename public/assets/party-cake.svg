@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="364" height="374" viewBox="38 24 364 374">
+<defs><linearGradient id="cake-base" x2="0" y2="1"><stop stop-color="#f4bfcb"/><stop offset="1" stop-color="#e3a2b1"/></linearGradient>
+    <linearGradient id="cake-mid" x2="0" y2="1"><stop stop-color="#f8e9ce"/><stop offset="1" stop-color="#edd2a8"/></linearGradient>
+    <linearGradient id="cake-top" x2="0" y2="1"><stop stop-color="#c5d8c8"/><stop offset="1" stop-color="#a5c3ae"/></linearGradient>
+    </defs>
+      <ellipse cx="220" cy="365" rx="168" ry="20" fill="#814854" opacity=".08"/>
+      <path d="M49 344q171 59 342 0v13q-171 58-342 0Z" fill="#dec9b6"/>
+      <ellipse cx="220" cy="344" rx="171" ry="39" fill="#fffaf2" stroke="#e3d4c4" stroke-width="2"/>
+      <path d="M77 271v62c0 49 286 49 286 0v-62Z" fill="url(#cake-base)"/>
+      <ellipse cx="220" cy="271" rx="143" ry="36" fill="#f8d5dc"/>
+      <path d="M77 270c18 20 27 10 34 24s18 28 28 2 24-9 29 4 23 15 26-7 25-8 29 7 25 17 27-7 26-3 29 7 20 8 25-8 24-5 28-8 17-12 31-14v-4c-78 35-204 37-286 0Z" fill="#fff5e8"/>
+      <path d="M107 201v62c0 40 226 40 226 0v-62Z" fill="url(#cake-mid)"/>
+      <ellipse cx="220" cy="201" rx="113" ry="30" fill="#fbecd2"/>
+      <path d="M107 201c16 18 28 8 34 22s20 13 24-3 23-7 29 6 24 9 27-6 25-6 30 8 22 7 24-8 23-5 29-1 20-7 29-18c-65 28-161 29-226 0Z" fill="#fff8ee"/>
+      <path d="M142 137v58c0 32 156 32 156 0v-58Z" fill="url(#cake-top)"/>
+      <ellipse cx="220" cy="137" rx="78" ry="23" fill="#d7e5d5"/>
+      <path d="M142 137c9 15 21 7 26 18s17 13 22-2 20-6 26 5 17 7 21-5 20-5 24 3 22 8 25-5 8-5 12-14c-42 18-113 22-156 0Z" fill="#fff8ee"/>
+      <g fill="#b95165"><circle cx="118" cy="251" r="8"/><circle cx="170" cy="271" r="8"/><circle cx="223" cy="278" r="8"/><circle cx="276" cy="271" r="8"/><circle cx="324" cy="251" r="8"/></g>
+      <g fill="#b95165"><circle cx="155" cy="188" r="7"/><circle cx="201" cy="202" r="7"/><circle cx="248" cy="200" r="7"/><circle cx="289" cy="185" r="7"/></g>
+      <g stroke="#f8f0df" stroke-width="2">
+        <path d="M163 91v42h8V91Z" fill="#bd7588"/><path d="M189 78v62h8V78Z" fill="#ddbc77"/>
+        <path d="M216 72v71h8V72Z" fill="#bd7588"/><path d="M243 78v62h8V78Z" fill="#ddbc77"/><path d="M269 91v42h8V91Z" fill="#bd7588"/>
+      </g>
+      <g fill="#e8af51" class="flames">
+        <path class="flame" d="M167 85c-16-8-4-20 0-28 2 11 15 20 0 28Z"/>
+        <path class="flame" d="M193 72c-16-8-4-20 0-28 2 11 15 20 0 28Z"/>
+        <path class="flame" d="M220 66c-16-8-4-20 0-28 2 11 15 20 0 28Z"/>
+        <path class="flame" d="M247 72c-16-8-4-20 0-28 2 11 15 20 0 28Z"/>
+        <path class="flame" d="M273 85c-16-8-4-20 0-28 2 11 15 20 0 28Z"/>
+      </g>
+
+</svg>

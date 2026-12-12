@@ -1040,7 +1040,7 @@
   $('#share-button').addEventListener('click', async () => {
     const title = `${guest}，生日快乐！`;
     const text = (config.finaleSubtext || '愿快乐不止今天，愿往后的每一岁，都有热爱与陪伴。').replace(/\n/g, ' ');
-    const shareUrl = location.href.split('#')[0];
+    const shareUrl = cardSite.publishedUrl || location.origin + location.pathname;
     const share = { title, text, url: shareUrl };
     try {
       if (navigator.share) {
@@ -1057,81 +1057,9 @@
     }
   });
 
-  $('#download-button').addEventListener('click', async () => {
-    const button = $('#download-button');
-    button.disabled = true;
-    try {
-      const preset = schema.THEME_PRESETS[config.theme] || schema.THEME_PRESETS['rose-cream'];
-      const v = preset.vars;
-      const canvas = document.createElement('canvas');
-      canvas.width = 1200;
-      canvas.height = 1600;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = v['--paper'];
-      ctx.fillRect(0, 0, 1200, 1600);
-      ctx.strokeStyle = v['--line'];
-      ctx.lineWidth = 2;
-      ctx.strokeRect(50, 50, 1100, 1500);
-      ctx.fillStyle = v['--rose'];
-      ctx.textAlign = 'center';
-      ctx.font = '20px Georgia';
-      ctx.fillText('A LITTLE BIRTHDAY MAGIC', 600, 180);
-      let fontSize = 75;
-      while (fontSize > 30) {
-        ctx.font = `${fontSize}px "Microsoft YaHei", sans-serif`;
-        if (ctx.measureText(guest).width <= 1000) break;
-        fontSize--;
-      }
-      ctx.fillStyle = v['--ink'];
-      ctx.fillText(guest, 600, 370);
-      ctx.font = '130px Georgia';
-      ctx.fillStyle = v['--rose'];
-      ctx.fillText('Happy', 600, 570);
-      ctx.font = 'italic 150px Georgia';
-      ctx.fillText('birthday.', 600, 730);
-      ctx.fillStyle = v['--pink'];
-      ctx.beginPath();
-      ctx.ellipse(600, 1030, 250, 170, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = v['--mint'];
-      ctx.fillRect(435, 1020, 330, 110);
-      ctx.beginPath();
-      ctx.ellipse(600, 1020, 165, 40, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff8ee';
-      ctx.fillRect(480, 950, 240, 75);
-      ctx.beginPath();
-      ctx.ellipse(600, 950, 120, 25, 0, 0, Math.PI * 2);
-      ctx.fill();
-      [550, 600, 650].forEach(x => {
-        ctx.fillStyle = v['--rose'];
-        ctx.fillRect(x - 5, 870, 10, 80);
-        ctx.fillStyle = v['--gold'];
-        ctx.beginPath();
-        ctx.ellipse(x, 848, 8, 18, 0, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      ctx.fillStyle = v['--ink'];
-      ctx.font = '32px "Microsoft YaHei", sans-serif';
-      ctx.fillText(config.cardWishLine1 || '愿快乐不止今天。', 600, 1320);
-      ctx.fillText(config.cardWishLine2 || '愿每一岁，都有热爱与陪伴。', 600, 1380);
-      ctx.font = '16px Georgia';
-      ctx.fillStyle = v['--muted'];
-      ctx.fillText('JUST FOR YOU, WITH LOVE.', 600, 1490);
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-      if (!blob) throw new Error('Image export failed');
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${guest}-生日快乐专属卡片.png`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-      $('#share-status').textContent = '生日卡片已生成；若未自动保存，请查看浏览器下载列表。';
-    } catch {
-      $('#share-status').textContent = '卡片暂时未能导出，请重试。';
-    } finally {
-      button.disabled = false;
-    }
+  let cardSite = {};
+  $('#download-button').addEventListener('click', () => {
+    window.BirthdayCard.open('party', config, cardSite, guest);
   });
 
   // ==================== APPLY FULL CONFIG ====================
@@ -1292,6 +1220,11 @@
       const errScreen = $('#site-error-screen');
       if (errScreen) errScreen.hidden = true;
       setPartyContentVisible(true);
+      cardSite = isDemoPage ? {} : {
+        publishedUrl: siteData.publishedUrl,
+        qrDataUrl: siteData.qrDataUrl,
+        protected: !!unlockToken || !!siteData.config.access?.passcodeEnabled
+      };
       applyConfig(siteData.config, { forceFilm: true });
 
       const access = (config && config.access) || {};

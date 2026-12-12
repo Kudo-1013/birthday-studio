@@ -1127,8 +1127,14 @@
       p.appendChild(
         h('div', { class: 'sub' }, [
           field(
+            '寿星的名字', '用于生日卡和登机牌。', text('card-to', state.bp.a, 6, '你', v => { state.bp.a = v; }), 6
+          ),
+          field(
+            '你的署名', '生日卡落款，与登机牌上的名字同步。', text('card-from', state.bp.b, 6, '我', v => { state.bp.b = v; }), 6
+          ),
+          field(
             '结尾祝福纸条（选填）',
-            '填了以后，整站放到最后一关结束时会弹出一张手写纸条卡片。',
+            '这段话会写在结尾的手写纸条和可保存的生日卡上。',
             text('f-card', state.card, 120, '比如：新的一岁也要开心呀，祝你生日快乐！', v => { state.card = v; }, true),
             120
           )
@@ -1960,6 +1966,12 @@
       $('locked-full-url').select();
     }
   });
+
+  for (const id of ['result-keepsake', 'locked-keepsake']) {
+    document.getElementById(id).addEventListener('click', () => {
+      window.BirthdayCard.open('letter', state, sessionMeta);
+    });
+  }
 
   const resultPosterBtn = $('result-poster-btn');
   if (resultPosterBtn) resultPosterBtn.addEventListener('click', openLetterPosterModal);

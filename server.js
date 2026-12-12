@@ -3192,6 +3192,17 @@ app.post('/api/studio/publish', requireEntitlement, async (req, res) => {
 
 // ==================== PUBLIC SITE DATA API ====================
 
+// Only include the canonical public URL after the site passes its access gate.
+async function cardLink(req, slug) {
+  const publishedUrl = getOrigin(req) + '/p/' + encodeURIComponent(slug);
+  try {
+    const qrDataUrl = await QRCode.toDataURL(publishedUrl, {width: 320, margin: 4});
+    return { publishedUrl, qrDataUrl };
+  } catch {
+    return { publishedUrl };
+  }
+}
+
 app.get('/api/sites/:slug', async (req, res) => {
   const slug = sanitizeSlug(req.params.slug);
   if (slug === 'demo') {
@@ -3250,6 +3261,7 @@ app.get('/api/sites/:slug', async (req, res) => {
     template,
     isDemo: false,
     publishedAt: site.publishedAt,
+    ...await cardLink(req, site.slug),
     config: sanitizePublicSiteConfig(normalizedConfig)
   });
 });
@@ -3318,6 +3330,7 @@ app.post('/api/sites/:slug/unlock', requireSameOriginIfPresent, siteUnlockLimite
     isDemo: false,
     publishedAt: site.publishedAt,
     unlockToken,
+    ...await cardLink(req, site.slug),
     config: sanitizePublicSiteConfig(normalizedConfig)
   });
 });

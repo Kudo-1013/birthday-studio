@@ -965,13 +965,9 @@
         lastCustomMusic = { src: config.musicSrc, title: config.musicTitle || '' };
       }
       config.musicMode = radio.value;
-      if (radio.value === 'chime') {
-        config.musicSrc = '';
-        config.musicTitle = '原版内置轻柔旋律';
-      } else if (radio.value === 'custom' && !config.musicSrc && lastCustomMusic.src) {
-        config.musicSrc = lastCustomMusic.src;
-        config.musicTitle = lastCustomMusic.title || '自定义音乐';
-      }
+      const preset = window.BIRTHDAY_SCHEMA.BGM_PRESETS.find(p => p.mode === radio.value);
+      config.musicSrc = preset ? preset.src : lastCustomMusic.src || '';
+      config.musicTitle = preset ? preset.label : lastCustomMusic.title || '自定义音乐';
       syncSimpleBindings();
       scheduleSave();
     });
@@ -1180,6 +1176,12 @@
   if (lockedRefreshReplies) {
     lockedRefreshReplies.addEventListener('click', () => refreshStudioReplies(lockedRefreshReplies));
   }
+  for (const id of ['result-keepsake', 'locked-keepsake']) {
+    document.getElementById(id).addEventListener('click', () => {
+      window.BirthdayCard.open('party', config, sessionMeta);
+    });
+  }
+
   const resultPosterBtn = $('#result-poster-btn');
   if (resultPosterBtn) {
     resultPosterBtn.addEventListener('click', openPartyPosterModal);

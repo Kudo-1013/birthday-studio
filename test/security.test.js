@@ -641,6 +641,8 @@ test('scheduled unlock gate, passcode lock, and recipient replies enforce server
     assert.equal(body1.locked, true);
     assert.equal(body1.lockType, 'scheduled');
     assert.equal(body1.config, undefined);
+    assert.equal(body1.qrDataUrl, undefined);
+    assert.equal(body1.publishedUrl, undefined);
     assert.equal(JSON.stringify(body1).includes('0520'), false);
 
     // Trying to unlock or reply before unlockAt MUST be rejected (403)
@@ -719,6 +721,8 @@ test('scheduled unlock gate, passcode lock, and recipient replies enforce server
     const unlockedData = await okUnlock.json();
     assert.equal(unlockedData.locked, false);
     assert.ok(unlockedData.unlockToken);
+    assert.equal(unlockedData.publishedUrl, srv.baseUrl + '/p/gate-test-1');
+    assert.ok(unlockedData.qrDataUrl.startsWith('data:image/png;base64,'));
     assert.equal(unlockedData.config.recipient, '小满');
     assert.equal(unlockedData.config.access.passcode, undefined);
     assert.equal(JSON.stringify(unlockedData).includes('0520'), false);
@@ -863,3 +867,13 @@ test('self-service order recovery validates paid state, enforces CSRF and requir
 });
 
 
+
+test('Party defaults to Only One, preserves explicit legacy and custom music', () => {
+  const {normalizePartyConfig: normalize} = require('../public/shared/default-config');
+  assert.equal(normalize({}).musicSrc, '/bgm-only-one.mp3');
+  assert.equal(normalize({musicMode:'chime'}).musicSrc, '');
+  assert.equal(normalize({musicMode:'only-one',musicSrc:'/fake.mp3'}).musicSrc, '/bgm-only-one.mp3');
+  const src = 'https://example.com/custom.mp3';
+  assert.equal(normalize({musicSrc:src}).musicSrc, src);
+  assert.equal(normalize({musicMode:'custom',musicSrc:src}).musicSrc, src);
+});

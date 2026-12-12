@@ -91,6 +91,7 @@
   };
 
   const BGM_PRESETS = [
+    { id: 'only-one', label: 'Only One · BoA', mode: 'only-one', src: '/bgm-only-one.mp3' },
     {
       id: 'chime',
       label: '原版内置轻柔旋律（零加载合成音）',
@@ -121,9 +122,9 @@
     startButtonText: '开始派对',
     sender: '[你的署名]',
 
-    musicMode: 'chime',
-    musicSrc: '',
-    musicTitle: '原版内置轻柔旋律',
+    musicMode: BGM_PRESETS[0].mode,
+    musicSrc: BGM_PRESETS[0].src,
+    musicTitle: BGM_PRESETS[0].label,
     musicVolume: 0.3,
 
     cakeEyebrow: '01 / MAKE A WISH',
@@ -269,9 +270,11 @@
     }
 
     const rawMusicSrc = safeAudioUrl(src.musicSrc);
-    let musicMode = src.musicMode === 'custom' ? 'custom' : 'chime';
-    if (!src.musicMode && rawMusicSrc) musicMode = 'custom';
-    const musicSrc = musicMode === 'chime' ? '' : rawMusicSrc;
+    // Respect saved choices, including legacy uploads without a mode.
+    const custom = src.musicMode === 'custom' || (!src.musicMode && rawMusicSrc);
+    const preset = BGM_PRESETS.find(p => p.mode === src.musicMode) || BGM_PRESETS[0];
+    const musicMode = custom ? 'custom' : preset.mode;
+    const musicSrc = custom ? rawMusicSrc : preset.src;
 
     const rawVol = Number(src.musicVolume);
     const musicVolume = Number.isFinite(rawVol) ? Math.min(1, Math.max(0.05, rawVol)) : d.musicVolume;
@@ -294,7 +297,7 @@
 
       musicMode,
       musicSrc,
-      musicTitle: safeStr(src.musicTitle, d.musicTitle, 80),
+      musicTitle: custom ? safeStr(src.musicTitle, '自定义音乐', 80) : preset.label,
       musicVolume,
 
       cakeEyebrow: safeStr(src.cakeEyebrow, d.cakeEyebrow, 50),
