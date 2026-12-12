@@ -25,7 +25,7 @@
       </div>
       <h1>请先解锁专属配置台</h1>
       <p class="gate-desc" id="gate-desc">
-        在主页完成付款（推荐支付宝自动秒速解锁，也支持微信扫码），或输入闲鱼/商家发放的激活码即可进入配置台定制内容。草稿与素材自动保存在云端，换电脑或手机浏览器输入同一激活码 / 接力码即可同步进度继续修改；正式发布共有 2 次机会。
+        在主页付款或输入激活码即可开始定制。草稿和素材会自动保存，换设备时可用激活码或接力码继续编辑。每份作品可发布两次。
       </p>
 
       <div class="gate-actions">
@@ -33,10 +33,10 @@
         <a href="/demo/letter" target="_blank" rel="noopener" class="btn block">先体验完整示例 ↗</a>
       </div>
 
-      <div class="gate-divider"><span>已有激活码 / 兑换码</span></div>
+      <div class="gate-divider"><span>已有激活码</span></div>
 
       <form id="gate-redeem-form" class="gate-form">
-        <input type="text" id="gate-code-input" placeholder="输入激活码、兑换码或接力码" autocomplete="off" required>
+        <input type="text" id="gate-code-input" aria-label="激活码或接力码" placeholder="输入激活码或接力码" autocomplete="off" required>
         <button type="submit" class="btn pri" id="gate-unlock-btn">解锁进入</button>
       </form>
       <p id="gate-error" class="gate-error" role="status" aria-live="polite"></p>
@@ -189,7 +189,7 @@
                 <a id="visit-result-url" href="#" target="_blank" rel="noopener" class="btn xs">新窗口打开 ↗</a>
               </div>
             </div>
-            <p class="publish-locked-note" id="publish-locked-note">小提示：你还有 1 次免费修改并重新发布机会，关闭弹窗即可继续微调并更新此网址（换浏览器输入同一激活码/接力码也可接续编辑）；无需修改则可直接分享给 TA。</p>
+            <p class="publish-locked-note" id="publish-locked-note">小提示：你还有 1 次免费修改并重新发布机会，关闭弹窗即可继续微调并更新此网址（换浏览器输入同一激活码或接力码也可接续编辑）；无需修改则可直接分享给 TA。</p>
             <button type="button" class="btn xs block" id="continue-edit-after-pub" hidden style="margin-top:10px">关闭弹窗，继续微调内容</button>
           </div>
         </div>

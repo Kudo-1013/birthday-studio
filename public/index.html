@@ -246,7 +246,7 @@
         </div>
 
         <div class="purchase-foot">
-          <button type="button" class="purchase-redeem-link" data-open-checkout="redeem">已有激活码或兑换码？直接解锁配置台 ›</button>
+          <button type="button" class="purchase-redeem-link" data-open-checkout="redeem">已有激活码？直接解锁配置台 ›</button>
           <p class="purchase-meta">
             <span>支持凭接力码跨设备续写草稿</span>
             <span>·</span>
@@ -258,61 +258,49 @@
       </div>
     </section>
 
-    <!-- SCREEN 4: FAQ ACCORDION -->
-    <section class="faq-section" id="faq">
-      <div class="container faq-shell">
-        <div class="faq-intro">
-          <h2 class="section-title section-title-left">常见问题</h2>
-          <p class="section-sub section-sub-left">关于款式选择、编辑修改、链接保存与付款解锁的常见疑问。</p>
-        </div>
-
+    <div class="container help-panels">
+      <details class="help-panel" name="help" id="faq">
+        <summary>常见问题</summary>
         <div class="faq-list">
-          <details class="faq-item" open>
+          <details class="faq-item" name="faq-answer">
             <summary>「星愿派对」和「岁岁信笺」有什么区别？怎么选？</summary>
             <p>喜欢轻松热闹的氛围，选「星愿派对」。手机竖屏就能吹蜡烛、戳气球、看烟花。想慢慢翻看共同回忆，选「岁岁信笺」。横屏展开旅行地图，还能抽礼券、拼蛋糕。两款都能在上方免费试玩。</p>
           </details>
 
-          <details class="faq-item">
+          <details class="faq-item" name="faq-answer">
             <summary>付款后多久能开始制作？手机和电脑都能编辑吗？</summary>
             <p>支付宝付款后，系统核验到账再解锁配置台。微信扫码付款并提交核验后，由商家人工确认。手机和电脑浏览器都支持编辑与实时预览，如果需要上传较多照片，使用电脑编辑会更顺手。</p>
           </details>
 
-          <details class="faq-item">
+          <details class="faq-item" name="faq-answer">
             <summary>换了手机或电脑，还能继续修改之前的草稿吗？</summary>
             <p>可以。解锁后在配置台顶部会提供你的专属「接力码」（或继续使用原来的激活码）。换到其他设备或浏览器时，只需在首页点击「激活码」并输入该码，就能直接恢复之前的全部照片与文案草稿继续编辑。</p>
           </details>
 
-          <details class="faq-item">
+          <details class="faq-item" name="faq-answer">
             <summary>正式发布后还能修改吗？生成的网址能保存多久？</summary>
             <p>每份定制通行证在正式发布前都可以不限次数保存草稿和预览；正式发布支持最多 2 次，也就是首次发布后如果你发现错别字、想换照片或微调音乐，还可以修改并重新发布更新 1 次。发布后请保存专属链接和二维码，重要照片与文字也请保留原件。</p>
           </details>
 
-          <details class="faq-item">
+          <details class="faq-item" name="faq-answer">
             <summary>我上传的照片和祝福隐私安全吗？别人能搜到吗？</summary>
             <p>网站没有公开作品列表。默认情况下，拿到链接的人都能打开和转发作品。涉及私人照片时，建议设置访问口令，分开发送链接和口令。请勿上传敏感资料或分享编辑用的接力码。</p>
           </details>
 
-          <details class="faq-item">
+          <details class="faq-item" name="faq-answer">
             <summary>可以自定义背景音乐和专属网址后缀吗？</summary>
             <p>可以。两款风格都支持自定义专属网址后缀（如 <code>/p/for-you</code>），也支持使用内置背景音乐或上传你自己的本地音频文件，成品页面纯净无推广广告。</p>
           </details>
 
-          <details class="faq-item">
+          <details class="faq-item" name="faq-answer">
             <summary>支付时遇到页面未自动跳转，或清理浏览器后想找回订单怎么办？</summary>
             <p>请在下单时使用的浏览器里打开「找回订单」，输入交易号、订单号或付款备注码。换了设备或清除了浏览器数据，请用接力码或原激活码继续编辑。两者都遗失时，请通过下方反馈联系商家核验，避免重复付款。</p>
           </details>
         </div>
-      </div>
-    </section>
-
-    <!-- SCREEN 5: CUSTOMER FEEDBACK FORM -->
-    <section class="feedback-section" id="feedback">
-      <div class="container feedback-shell">
-        <div class="feedback-intro">
-          <h2 class="section-title section-title-left">意见反馈</h2>
-          <p class="section-sub section-sub-left">遇到问题或有新点子，欢迎留言。需要回复时请留下联系方式。请勿填写密码、接力码或完整支付凭证。</p>
-        </div>
-
+      </details>
+      <details class="help-panel" name="help" id="feedback">
+        <summary>意见反馈</summary>
+        <p class="feedback-hint">需要回复时请留下联系方式。请勿填写密码、激活码、接力码或完整支付凭证。</p>
         <form id="feedback-form" class="feedback-form" novalidate>
           <div class="fb-field">
             <label for="fb-category">问题类型</label>
@@ -344,20 +332,15 @@
             <p id="fb-status" class="fb-status" role="status" aria-live="polite"></p>
           </div>
         </form>
-      </div>
-    </section>
+      </details>
+    </div>
   </main>
 
   <footer class="site-footer">
     <div class="container footer-inner">
       <nav class="footer-links" aria-label="页脚导航">
-        <a href="/demo" target="_blank" rel="noopener">星愿派对示例</a>
-        <a href="/demo/letter" target="_blank" rel="noopener">岁岁信笺示例</a>
-        <a href="#faq">常见问题</a>
-        <a href="#feedback">意见反馈</a>
-        <button type="button" class="footer-action-link" data-open-checkout="redeem">激活码解锁</button>
+        <button type="button" class="footer-action-link" data-open-checkout="redeem">激活码</button>
         <button type="button" class="footer-action-link" data-open-checkout="recover">找回订单</button>
-        <button type="button" class="footer-action-link" data-open-checkout="pay">立即定制</button>
       </nav>
     </div>
   </footer>
@@ -493,7 +476,7 @@
       <!-- TAB 2: REDEEM / ACTIVATION CODE -->
       <div class="modal-pane" data-modal-pane="redeem">
         <form id="redeem-form" class="redeem-form">
-          <input type="text" id="redeem-input" aria-label="激活码或接力码" placeholder="输入激活码、兑换码或接力码" autocomplete="off" required>
+          <input type="text" id="redeem-input" aria-label="激活码或接力码" placeholder="输入激活码或接力码" autocomplete="off" required>
           <button type="submit" class="btn btn-primary btn-lg btn-block" id="redeem-submit-btn">立即解锁配置台</button>
           <p id="redeem-status" class="checkout-status" role="status" aria-live="polite"></p>
           <p id="redeem-sandbox-tip" class="redeem-tip" hidden></p>

@@ -522,18 +522,24 @@ body[data-active-style="letter"] {
 }
 
 /* ==================== FAQ SECTION ==================== */
-.faq-section {
-  padding: 84px 0;
-  border-top: 1px solid var(--theme-hairline);
+.help-panels {padding-block:12px}
+.help-panel + .help-panel {border-top:1px solid var(--theme-hairline)}
+.help-panel > summary {
+  display:flex; align-items:center; justify-content:space-between;
+  min-height:68px; list-style:none; cursor:pointer;
+  color:var(--theme-ink); font:600 20px/1.5 var(--theme-heading-font);
 }
-
-.faq-shell {
-  display: grid;
-  grid-template-columns: 280px 1fr;
-  gap: 48px;
-  align-items: start;
+.help-panel > summary::-webkit-details-marker {display:none}
+.help-panel > summary::after {
+  content:""; width:11px; height:11px; margin-right:8px;
+  border-right:2px solid var(--theme-accent); border-bottom:2px solid var(--theme-accent);
+  transform:translateY(-3px) rotate(45deg);
 }
-
+.help-panel[open] > summary::after {transform:translateY(3px) rotate(225deg)}
+.help-panel > summary:hover, .help-panel[open] > summary {color:var(--theme-accent)}
+.faq-item:last-child {border-bottom:0}
+.feedback-hint {margin:0 0 16px; font-size:14px; line-height:1.65; color:var(--theme-muted)}
+.help-panel .feedback-form {margin-bottom:24px}
 .faq-list {
   border-top: 1px solid var(--theme-hairline);
 }
@@ -593,18 +599,6 @@ body[data-active-style="letter"] {
 }
 
 /* ==================== CUSTOMER FEEDBACK SECTION ==================== */
-.feedback-section {
-  padding: 84px 0 96px;
-  border-top: 1px solid var(--theme-hairline);
-}
-
-.feedback-shell {
-  display: grid;
-  grid-template-columns: 280px 1fr;
-  gap: 48px;
-  align-items: start;
-}
-
 .feedback-form {
   background: var(--theme-surface);
   border: 1px solid var(--theme-hairline);
@@ -699,8 +693,8 @@ body[data-active-style="letter"] {
 /* ==================== FOOTER ==================== */
 .site-footer {
   border-top: 1px solid var(--theme-hairline);
-  padding: 28px 0;
-  font-size: 13px;
+  padding: 12px 0;
+  font-size: 14px;
   color: var(--theme-subtle);
 }
 
@@ -718,8 +712,8 @@ body[data-active-style="letter"] {
   justify-content: center;
 }
 
-.footer-links a,
 .footer-action-link {
+  min-height:44px;
   border: 0;
   background: none;
   padding: 0;
@@ -729,7 +723,6 @@ body[data-active-style="letter"] {
   cursor: pointer;
 }
 
-.footer-links a:hover,
 .footer-action-link:hover {
   color: var(--theme-ink);
   text-decoration: underline;
@@ -1228,9 +1221,7 @@ body[data-active-style="letter"] {
   }
 
   .highlights,
-  .purchase-band,
-  .faq-section,
-  .feedback-section {
+  .purchase-band {
     padding: 56px 0;
   }
 
@@ -1252,11 +1243,7 @@ body[data-active-style="letter"] {
     padding: 24px 20px;
   }
 
-  .faq-shell,
-  .feedback-shell {
-    grid-template-columns: 1fr;
-    gap: 24px;
-  }
+  .help-panel > summary {min-height:56px; font-size:18px}
 
   .feedback-form {
     padding: 20px;

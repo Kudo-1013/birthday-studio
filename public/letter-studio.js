@@ -406,8 +406,8 @@
         return;
       }
       if (res.status === 403 && data.code === 'BROWSER_MISMATCH') {
-        setSavedBadge('已在其他浏览器接管编辑，切回请重输激活码/接力码', true);
-        toast('该配置台已在其他浏览器接管，请重新输入激活码/接力码切回');
+        setSavedBadge('已在其他浏览器接管编辑，切回请重输激活码或接力码', true);
+        toast('该配置台已在其他浏览器接管，请重新输入激活码或接力码切回');
         return;
       }
       if (!res.ok) {
@@ -1931,7 +1931,7 @@
         setSavedBadge('已发布并锁定');
       } else {
         if (bannerEl) bannerEl.textContent = '第 1 次发布成功！专属生日网址已生成，可先打开检查效果。';
-        if (noteEl) noteEl.textContent = '小提示：你还有 1 次免费修改并重新发布机会，关闭弹窗即可继续微调并更新此网址（换浏览器输入同一激活码/接力码也可接续编辑）；无需修改则可直接分享给 TA。';
+        if (noteEl) noteEl.textContent = '小提示：你还有 1 次免费修改并重新发布机会，关闭弹窗即可继续微调并更新此网址（换浏览器输入同一激活码或接力码也可接续编辑）；无需修改则可直接分享给 TA。';
         if (contBtn) contBtn.hidden = false;
         setSavedBadge('已发布（剩 1 次更新机会） ✓');
       }

@@ -506,7 +506,7 @@
           if (res.status === 403) {
             const err = await res.json().catch(() => ({}));
             if (err.code === 'BROWSER_MISMATCH') {
-              setSaveBadge('已在其他浏览器接管编辑，切回请重输兑换码/接力码', 'conflict');
+              setSaveBadge('已在其他浏览器接管编辑，切回请重输激活码或接力码', 'conflict');
             } else {
               setSaveBadge(err.error || '无法保存', 'conflict');
             }
@@ -1411,12 +1411,12 @@
       const contBtn = $('#continue-edit-after-pub');
       if (sessionMeta.publishLocked) {
         if (bannerEl) bannerEl.textContent = '第 2 次更新已生效！专属生日网址已最终锁定保护，可发给寿星。';
-        if (noteEl) noteEl.textContent = '本次定制的 2 次正式发布机会已全部使用，之后输入同一兑换码或打开配置台将直接展示此交付卡片。';
+        if (noteEl) noteEl.textContent = '本次定制的 2 次正式发布机会已全部使用，之后输入同一激活码或打开配置台将直接展示此交付卡片。';
         if (contBtn) contBtn.hidden = true;
         setSaveBadge('已发布并锁定', false);
       } else {
         if (bannerEl) bannerEl.textContent = '第 1 次发布成功！专属生日网址已生成，可先点击打开检查效果。';
-        if (noteEl) noteEl.textContent = '小提示：你还有 1 次免费修改并重新发布机会，关闭弹窗即可继续微调并更新此网址（换浏览器输入同一兑换码/接力码也可接续编辑）；无需修改则可直接分享给 TA。';
+        if (noteEl) noteEl.textContent = '小提示：你还有 1 次免费修改并重新发布机会，关闭弹窗即可继续微调并更新此网址（换浏览器输入同一激活码或接力码也可接续编辑）；无需修改则可直接分享给 TA。';
         if (contBtn) contBtn.hidden = false;
         setSaveBadge('已发布（剩 1 次更新机会）', false);
       }
@@ -1469,7 +1469,7 @@
         body: JSON.stringify({ code: input })
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '兑换码校验失败');
+      if (!res.ok) throw new Error(data.error || '激活码校验失败');
       if (data.template === 'letter' && data.studioUrl) {
         localStorage.setItem(TOKEN_KEY, data.accessToken);
         location.href = data.studioUrl;

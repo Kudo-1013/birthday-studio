@@ -1047,7 +1047,7 @@ async function requireEntitlement(req, res, next) {
     }
   } else if (ent.boundBrowserId !== reqBrowserId) {
     return res.status(403).json({
-      error: '该定制通行证已在其他浏览器接管编辑。如需切回当前浏览器，请重新输入兑换码 / 接力码即可同步云端草稿继续修改。',
+      error: '该定制通行证已在其他浏览器接管编辑。如需切回当前浏览器，请重新输入激活码或接力码即可同步云端草稿继续修改。',
       code: 'BROWSER_MISMATCH'
     });
   } else {
@@ -2527,7 +2527,7 @@ app.post('/api/orders/:orderId/submit-proof', requireSameOriginIfPresent, alipay
 app.post('/api/orders/:orderId/simulate-pay', requireSameOriginIfPresent, alipayActionLimiter, async (req, res) => {
   const db = getDb();
   if (!db.settings.sandboxMode || !localSimulationAllowed(req)) {
-    return res.status(403).json({ error: '当前已关闭本地模拟付款，请通过真实收款或兑换码解锁。' });
+    return res.status(403).json({ error: '当前已关闭本地模拟付款，请通过真实收款或激活码解锁。' });
   }
   const order = db.orders.find(o => o.orderId === req.params.orderId);
   if (!order) return res.status(404).json({ error: '订单不存在。' });
@@ -2594,11 +2594,11 @@ app.post('/api/redeem', requireSameOriginIfPresent, async (req, res) => {
   const attemptRec = redeemAttempts.get(ip);
   if (attemptRec && nowMs - attemptRec.firstAt < REDEEM_WINDOW_MS && attemptRec.count >= REDEEM_MAX_FAILS) {
     const waitMin = Math.max(1, Math.ceil((REDEEM_WINDOW_MS - (nowMs - attemptRec.firstAt)) / 60000));
-    return res.status(429).json({ error: `兑换码尝试次数过多，请约 ${waitMin} 分钟后再试。` });
+    return res.status(429).json({ error: `激活码尝试次数过多，请约 ${waitMin} 分钟后再试。` });
   }
 
   const rawCode = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
-  if (!rawCode) return res.status(400).json({ error: '请输入激活码 / 兑换码。' });
+  if (!rawCode) return res.status(400).json({ error: '请输入激活码。' });
 
   const db = getDb();
   const entry = db.redeemCodes.find(c => c.code.toUpperCase() === rawCode);
@@ -2614,7 +2614,7 @@ app.post('/api/redeem', requireSameOriginIfPresent, async (req, res) => {
     } else {
       attemptRec.count += 1;
     }
-    return res.status(404).json({ error: '激活码 / 兑换码不存在，请检查拼写是否准确。' });
+    return res.status(404).json({ error: '激活码不存在，请检查拼写是否准确。' });
   }
   redeemAttempts.delete(ip);
 
@@ -2660,7 +2660,7 @@ app.post('/api/redeem', requireSameOriginIfPresent, async (req, res) => {
     });
   }
   if (entry && entry.usedAt) {
-    return res.status(409).json({ error: '该激活码 / 兑换码已被使用。' });
+    return res.status(409).json({ error: '该激活码已被使用。' });
   }
 
   // Case B: First-time activation of an unused redeem code
@@ -2668,7 +2668,7 @@ app.post('/api/redeem', requireSameOriginIfPresent, async (req, res) => {
   const ent = await commitDbMutation(draft => {
     const dEntry = draft.redeemCodes.find(c => c.code.toUpperCase() === rawCode);
     if (!dEntry || dEntry.usedAt) {
-      const conflictErr = new Error('该激活码 / 兑换码已被使用。');
+      const conflictErr = new Error('该激活码已被使用。');
       conflictErr.statusCode = 409;
       throw conflictErr;
     }
@@ -3913,8 +3913,8 @@ app.delete('/api/admin/codes/:code', requireAdmin, async (req, res) => {
   const code = req.params.code.toUpperCase();
   const db = getDb();
   const existing = db.redeemCodes.find(c => c.code.toUpperCase() === code);
-  if (!existing) return res.status(404).json({ error: '兑换码不存在。' });
-  if (existing.usedAt) return res.status(400).json({ error: '已使用的兑换码无法删除。' });
+  if (!existing) return res.status(404).json({ error: '激活码不存在。' });
+  if (existing.usedAt) return res.status(400).json({ error: '已使用的激活码无法删除。' });
   await commitDbMutation(draft => {
     const idx = draft.redeemCodes.findIndex(c => c.code.toUpperCase() === code);
     if (idx !== -1 && !draft.redeemCodes[idx].usedAt) draft.redeemCodes.splice(idx, 1);

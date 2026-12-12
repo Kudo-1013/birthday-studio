@@ -247,6 +247,16 @@
     });
   });
 
+  // Expand the destination before the browser scrolls, including repeated clicks.
+  function revealHelp(hash) {
+    if (hash === '#faq' || hash === '#feedback') $(hash).open = true;
+  }
+  for (const link of document.querySelectorAll('.nav-link[href="#faq"], .nav-link[href="#feedback"]')) {
+    link.addEventListener('click', () => revealHelp(link.hash));
+  }
+  window.addEventListener('hashchange', () => revealHelp(location.hash));
+  revealHelp(location.hash);
+
   // ==================== CUSTOMER FEEDBACK FORM ====================
   const fbForm = $('#feedback-form');
   const fbMessage = $('#fb-message');
