@@ -77,7 +77,7 @@
   const LETTER_MAX_TOTAL_CHARS = schema.LETTER_MAX_TOTAL_CHARS || 10000;
 
   function getLetterValidationError() {
-    if (config.letterMode === 'image') return '';
+    if (!config.showLetterSection || config.letterMode === 'image') return '';
     const paragraphs = Array.isArray(config.letter) ? config.letter : [];
     if (paragraphs.length > LETTER_MAX_PARAGRAPHS) {
       return `信件分段超出上限（当前 ${paragraphs.length} 段，最多 ${LETTER_MAX_PARAGRAPHS} 段），请合并部分空行或精简后再保存。`;
@@ -354,7 +354,7 @@
   function openPartyPosterModal() {
     if (!window.SiteExtras || typeof window.SiteExtras.openPosterModal !== 'function') return;
     const access = ensureAccessConfig();
-    const firstPhoto = (config.filmPhotos || []).find(p => p && p.src && !p._uploading);
+    const firstPhoto = config.showFilmSection && config.filmPhotos.find(p => p.src && !p._uploading);
     window.SiteExtras.openPosterModal({
       template: 'party',
       recipient: config.recipient || '',
@@ -535,7 +535,7 @@
         }
       })();
       activeDraftPromise = runSave;
-    }, 450);
+    }, 1800);
   }
 
   // Client-side image compression to keep uploads fast and mobile sites snappy
@@ -593,7 +593,9 @@
     Object.values(schema.THEME_PRESETS).forEach(theme => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'theme-card' + (config.theme === theme.id ? ' is-selected' : '');
+      const selected = !config.customTheme && config.theme === theme.id;
+      btn.className = 'theme-card' + (selected ? ' is-selected' : '');
+      btn.setAttribute('aria-pressed', String(selected));
       btn.innerHTML = `
         <span class="tc-swatches">${theme.swatches.map(c => `<i style="background:${c}"></i>`).join('')}</span>
         <span class="tc-name">${theme.name}</span>
@@ -601,11 +603,147 @@
       `;
       btn.addEventListener('click', () => {
         config.theme = theme.id;
+        config.customTheme = false;
         renderThemes();
         scheduleSave();
       });
       container.append(btn);
     });
+    $('#palette-toggle').setAttribute('aria-expanded', String(config.customTheme));
+    $('#palette-action').textContent = config.customTheme ? '使用预设' : config.customColors ? '恢复自定义' : '开始调色';
+    $('#palette-fields').hidden = !config.customTheme;
+    if (config.customTheme) renderPalette();
+  }
+
+  function updatePaletteHint() {
+    const c = config.customColors;
+    const lowContrast = ['--rose','--ink','--muted'].some(key => schema.readableColor(c['--paper'], c[key]) !== c[key]);
+    $('#palette-hint').textContent = lowContrast ? '部分文字和底纸颜色接近，预览会自动提高文字对比度。' : '';
+  }
+
+  function renderPalette() {
+    const grid = $('#palette-grid');
+    grid.replaceChildren();
+    for (const [key, label] of Object.entries(schema.PALETTE)) {
+      const group = document.createElement('div');
+      group.className = 'palette-color';
+      const title = document.createElement('span');
+      title.textContent = label;
+      const color = document.createElement('input');
+      color.type = 'color';
+      color.setAttribute('aria-label', label);
+      const hex = document.createElement('input');
+      hex.type = 'text';
+      hex.maxLength = 7;
+      hex.spellcheck = false;
+      hex.setAttribute('aria-label', label + '色值');
+      hex.value = color.value = config.customColors[key];
+      function apply(value) {
+        config.customColors[key] = value;
+        updatePaletteHint();
+        scheduleSave();
+      }
+      color.oninput = () => apply(hex.value = color.value);
+      hex.oninput = () => {
+        if (/^#?[0-9a-f]{6}$/i.test(hex.value)) {
+          color.value = '#' + hex.value.replace('#', '');
+          apply(color.value);
+        }
+      };
+      hex.onblur = () => { hex.value = color.value; };
+      group.append(title, color, hex);
+      grid.append(group);
+    }
+    $('#palette-reset').textContent = '重置为「' + schema.THEME_PRESETS[config.theme].name + '」配色';
+    updatePaletteHint();
+  }
+
+  $('#palette-toggle').onclick = () => {
+    config.customTheme = !config.customTheme;
+    if (!config.customColors) config.customColors = schema.paletteFor(config.theme);
+    renderThemes();
+    scheduleSave();
+  };
+  $('#palette-reset').onclick = () => {
+    config.customColors = schema.paletteFor(config.theme);
+    renderPalette();
+    scheduleSave();
+  };
+
+  function syncGiftPhoto() {
+    $('#gift-photo-fields').hidden = !config.showGiftPhoto;
+    const img = $('#gift-preview');
+    img.hidden = $('#gift-photo-remove').hidden = !config.giftPhoto;
+    if (config.giftPhoto) img.src = config.giftPhoto;
+    else img.removeAttribute('src');
+    $('#gift-photo-label').textContent = config.giftPhoto ? '更换照片' : '选择本地照片';
+    $('#gift-photo-status').textContent = config.giftPhoto ? '点预览里的礼盒，查看拆开效果。' : '选择 1 张礼物照片，建议避开地址、电话等个人信息。';
+  }
+
+  $('#gift-photo-input').onchange = async e => {
+    const input = e.target;
+    const file = input.files[0];
+    if (!file) return;
+    const draft = config;
+    input.disabled = $('#gift-photo-remove').disabled = true;
+    $('#gift-photo-status').textContent = '正在上传礼物照片…';
+    try {
+      const url = await uploadMedia(file);
+      if (draft !== config) return;
+      config.giftPhoto = url;
+      syncGiftPhoto();
+      scheduleSave();
+    } catch (err) {
+      $('#gift-photo-status').textContent = err.message;
+    } finally {
+      input.value = '';
+      input.disabled = $('#gift-photo-remove').disabled = false;
+    }
+  };
+  $('#gift-photo-remove').onclick = () => {
+    config.giftPhoto = '';
+    syncGiftPhoto();
+    scheduleSave();
+  };
+
+  const mobileSection = $('#mobile-section');
+  mobileSection.onchange = () => Array.from($$('.m-tab')).find(tab => tab.dataset.tab === mobileSection.value)?.click();
+  function syncMobileSection() {
+    const options = Array.from($$('.m-tab'), tab => {
+      const label = tab.cloneNode(true);
+      label.querySelector('.m-num')?.remove();
+      const option = document.createElement('option');
+      option.value = tab.dataset.tab;
+      option.textContent = label.textContent.trim() + (tab.classList.contains('is-off') ? '（已关闭）' : '');
+      option.selected = tab.getAttribute('aria-selected') === 'true';
+      return option;
+    });
+    mobileSection.replaceChildren(...options);
+  }
+
+  function syncSectionVisibility() {
+    editor.plan();
+    $('#fireworks-fields').hidden = !config.showFireworks;
+    $('#party-card-fields').hidden = !config.showBirthdayCard;
+    $('#party-music-options').hidden = !config.musicEnabled;
+    const showEnding = config.showFireworks || config.showBirthdayCard;
+    const finaleJump = $('[data-jump="finale"]');
+    finaleJump.hidden = !showEnding;
+    finaleJump.textContent = config.showFireworks ? '烟花' : '贺卡';
+    $('[data-tab="finale"]').classList.toggle('is-off', !showEnding);
+    for (const [section, key] of Object.entries(schema.OPTIONAL_SECTIONS)) {
+      const off = !config[key];
+      $(`#${section}-fields`).hidden = off;
+      $(`[data-jump="${section}"]`).hidden = off;
+      $(`[data-tab="${section}"]`).classList.toggle('is-off', off);
+    }
+    syncMobileSection();
+  }
+
+  function syncBalloonCopy() {
+    for (const [key, text] of Object.entries(schema.balloonCopy(config))) {
+      $(`[data-bind="${key}"]`).value = text;
+    }
   }
 
   function syncSimpleBindings() {
@@ -617,7 +755,10 @@
       const key = el.dataset.bindBool;
       el.checked = Boolean(config[key]);
     });
-    $('#gift-fields-box').hidden = !config.showGiftSection;
+    syncSectionVisibility();
+    syncGiftPhoto();
+    editor.syncVoice();
+    syncBalloonCopy();
 
     // BGM radio & player
     $$('input[name="musicMode"]').forEach(r => {
@@ -674,26 +815,60 @@
   function updateBgmPlayer() {
     const audio = $('#bgm-preview-audio');
     const wrap = $('#bgm-player-wrap');
-    const src = config.musicMode === 'chime' ? '' : config.musicSrc;
+    const src = !config.musicEnabled ? '' : config.musicMode === 'only-one' ? '/bgm-only-one.mp3?v=2'
+      : config.musicMode === 'chime' ? '' : config.musicSrc;
     if (!src) {
       audio.pause();
       audio.removeAttribute('src');
       wrap.hidden = true;
+      editor.syncClip(false);
       return;
     }
     wrap.hidden = false;
     if (audio.getAttribute('src') !== src) {
+      audio.preload = /^\/(?!\/)/.test(src) ? 'metadata' : 'none';
       audio.src = src;
     }
+    editor.syncClip(true);
     audio.volume = Number(config.musicVolume) || 0.35;
+  }
+
+  for (const count of schema.BALLOON_COUNTS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'seg-btn';
+    button.textContent = `${count} 颗`;
+    button.dataset.count = count;
+    button.addEventListener('click', () => {
+      if (config.balloonCount === count) return;
+      config.balloonCount = count;
+      while (config.wishes.length < count) {
+        config.wishes.push({ ...schema.DEFAULT_PARTY_CONFIG.wishes[config.wishes.length] });
+      }
+      renderWishesList();
+      syncBalloonCopy();
+      scheduleSave();
+      scrollPreviewTo('balloons');
+    });
+    $('#balloon-count-options').append(button);
   }
 
   function renderWishesList() {
     const list = $('#wishes-list');
     list.innerHTML = '';
-    $('#wish-total-count').textContent = String(config.wishes.length);
+    const total = config.balloonCount;
+    $$('#balloon-count-options button').forEach(button => {
+      const selected = Number(button.dataset.count) === total;
+      button.classList.toggle('is-active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    $('#balloon-count-note').textContent = schema.BALLOON_COUNTS.includes(total)
+      ? '只展示前 ' + total + ' 条祝福。增加数量可恢复收起的内容。'
+      : `这份旧配置有 ${total} 颗气球。选择新数量后，寿星只会看到对应数量的祝福。`;
+    const visible = config.wishes.slice(0, total);
+    $('#wish-total-count').textContent = `${total} 颗气球 · ${visible.filter(w => w.secret).length} 颗彩蛋`;
 
-    config.wishes.forEach((item, index) => {
+    visible.forEach((item, index) => {
       const card = document.createElement('div');
       card.className = 'wish-item-card' + (item.secret ? ' is-secret' : '');
 
@@ -710,31 +885,37 @@
       const secretBtn = document.createElement('button');
       secretBtn.type = 'button';
       secretBtn.className = 'secret-pill' + (item.secret ? ' is-on' : '');
-      secretBtn.textContent = item.secret ? '🎁 彩蛋气球' : '设为彩蛋';
+      secretBtn.textContent = item.secret ? '彩蛋气球' : '设为彩蛋';
+      secretBtn.setAttribute('aria-pressed', String(item.secret));
       secretBtn.addEventListener('click', () => {
         config.wishes[index].secret = !config.wishes[index].secret;
         renderWishesList();
+        syncBalloonCopy();
+        list.children[index].querySelector('.secret-pill').focus({ preventScroll: true });
         scheduleSave();
       });
-
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'icon-del-btn';
-      delBtn.textContent = '删除';
-      delBtn.disabled = config.wishes.length <= 1;
-      delBtn.addEventListener('click', () => {
-        if (config.wishes.length <= 1) return;
-        config.wishes.splice(index, 1);
-        renderWishesList();
-        scheduleSave();
-      });
-
-      controls.append(secretBtn, delBtn);
-      head.append(num, controls);
 
       const ta = document.createElement('textarea');
+      const inspire = document.createElement('button');
+      inspire.type = 'button';
+      inspire.className = 'btn btn-ghost btn-xs';
+      inspire.textContent = '换句灵感';
+      inspire.addEventListener('click', () => {
+        const pool = schema.WISH_INSPIRATIONS.filter(text => text !== ta.value);
+        const original = schema.DEFAULT_PARTY_CONFIG.wishes[index]?.text;
+        if (ta.value && ta.value !== original && !schema.WISH_INSPIRATIONS.includes(ta.value)
+          && !confirm('用一条灵感祝福替换这颗气球里的文字？')) return;
+        ta.value = pool[Math.floor(Math.random() * pool.length)];
+        item.text = ta.value;
+        scheduleSave();
+      });
+
+      controls.append(secretBtn, inspire);
+      head.append(num, controls);
+
       ta.rows = 2;
       ta.maxLength = 240;
+      ta.setAttribute('aria-label', `第 ${index + 1} 颗气球的祝福`);
       ta.value = item.text || '';
       ta.placeholder = '输入戳破这颗气球看到的祝福语…';
       ta.addEventListener('input', () => {
@@ -771,6 +952,7 @@
         const img = document.createElement('img');
         img.src = photo.src;
         img.alt = `第 ${index + 1} 格`;
+        schema.positionPhoto(img, photo);
         thumb.append(img);
       } else {
         thumb.textContent = '待上传';
@@ -796,7 +978,7 @@
         try {
           const url = await uploadMedia(file, 'photo');
           if (config.filmPhotos.includes(targetPhoto)) {
-            targetPhoto.src = url;
+            Object.assign(targetPhoto, schema.photoCrop(), {src:url});
           }
           delete targetPhoto._uploading;
           renderFilmList();
@@ -809,6 +991,14 @@
       });
       replaceLabel.append(fileInput);
       thumbCol.append(thumb, replaceLabel);
+      if (photo.src && !isItemUploading) {
+        const crop = document.createElement('button');
+        crop.type = 'button';
+        crop.className = 'btn btn-outline btn-xs';
+        crop.textContent = '裁剪';
+        crop.onclick = () => editor.crop(photo);
+        thumbCol.append(crop);
+      }
 
       const body = document.createElement('div');
       body.className = 'fi-body';
@@ -867,17 +1057,6 @@
       acts.append(upBtn, downBtn, delBtn);
       head.append(num, acts);
 
-      const urlInput = document.createElement('input');
-      urlInput.type = 'text';
-      urlInput.value = photo.src || '';
-      urlInput.disabled = isItemUploading;
-      urlInput.placeholder = '图片地址（上传自动填入，或填外链）';
-      urlInput.addEventListener('change', () => {
-        photo.src = urlInput.value.trim();
-        renderFilmList();
-        scheduleSave();
-      });
-
       const capInput = document.createElement('textarea');
       capInput.rows = 2;
       capInput.maxLength = 160;
@@ -888,13 +1067,19 @@
         scheduleSave();
       });
 
-      body.append(head, urlInput, capInput);
+      body.append(head, capInput);
+      if (photo.src && !schema.uploadedImage(photo.src)) {
+        const note = document.createElement('small');
+        note.textContent = '旧版外链照片，建议从本机重新上传。';
+        body.append(note);
+      }
       card.append(thumbCol, body);
       list.append(card);
     });
   }
 
   function renderAllEditor() {
+    editor.reset();
     renderThemes();
     syncSimpleBindings();
     renderWishesList();
@@ -907,6 +1092,10 @@
   $$('.m-tab').forEach(tab => {
     tab.addEventListener('click', () => {
       const target = tab.dataset.tab;
+      if (target === 'plan') editor.plan();
+      mobileSection.value = target;
+      if (target !== 'bgm') $('#bgm-preview-audio').pause();
+      if (target !== 'letter') editor.pauseVoice();
       $$('.m-tab').forEach(t => {
         const on = t === tab;
         t.classList.toggle('is-active', on);
@@ -929,6 +1118,7 @@
         if (other !== el) other.value = el.value;
       });
       if (key === 'musicSrc') {
+        config.musicStart = config.musicEnd = 0;
         if (config.musicMode === 'custom') lastCustomMusic.src = el.value;
         updateBgmPlayer();
       }
@@ -952,8 +1142,16 @@
     el.addEventListener('change', () => {
       const key = el.dataset.bindBool;
       config[key] = el.checked;
-      if (key === 'showGiftSection') $('#gift-fields-box').hidden = !el.checked;
+      const switchedSection = Object.keys(schema.OPTIONAL_SECTIONS).find(id => schema.OPTIONAL_SECTIONS[id] === key);
+      if (switchedSection || ['showFireworks','showBirthdayCard','musicEnabled'].includes(key)) {
+        $$('[data-bind-bool="' + key + '"]').forEach(input => { input.checked = el.checked; });
+        syncSectionVisibility();
+      }
+      if (key === 'musicEnabled') updateBgmPlayer();
+      if (key === 'showLetterSection' && !el.checked) editor.pauseVoice();
+      if (key === 'showGiftPhoto') syncGiftPhoto();
       scheduleSave();
+      if (switchedSection && el.checked) scrollPreviewTo(switchedSection);
     });
   });
 
@@ -964,6 +1162,7 @@
       if (config.musicMode === 'custom' && config.musicSrc) {
         lastCustomMusic = { src: config.musicSrc, title: config.musicTitle || '' };
       }
+      config.musicStart = config.musicEnd = 0;
       config.musicMode = radio.value;
       const preset = window.BIRTHDAY_SCHEMA.BGM_PRESETS.find(p => p.mode === radio.value);
       config.musicSrc = preset ? preset.src : lastCustomMusic.src || '';
@@ -987,6 +1186,7 @@
     $('#bgm-upload-status').textContent = `正在上传 ${file.name}…`;
     try {
       const url = await uploadMedia(file, 'audio');
+      config.musicStart = config.musicEnd = 0;
       config.musicMode = 'custom';
       config.musicSrc = url;
       config.musicTitle = file.name.replace(/\.[^.]+$/, '');
@@ -999,23 +1199,6 @@
     } finally {
       e.target.value = '';
     }
-  });
-
-  // Wishes buttons
-  $('#add-wish-btn').addEventListener('click', () => {
-    if (config.wishes.length >= 24) return;
-    config.wishes.push({ text: '愿你新的一岁，被温柔与好运紧紧包围。', secret: false });
-    renderWishesList();
-    scheduleSave();
-  });
-
-  $('#add-inspiration-btn').addEventListener('click', () => {
-    if (config.wishes.length >= 24) return;
-    const pool = schema.WISH_INSPIRATIONS;
-    const pick = pool[Math.floor(Math.random() * pool.length)];
-    config.wishes.push({ text: pick, secret: pick.includes('彩蛋') || pick.includes('加倍券') });
-    renderWishesList();
-    scheduleSave();
   });
 
   // Film batch upload & controls
@@ -1298,6 +1481,7 @@
     $('#publish-result').hidden = true;
     $('#publish-error').textContent = '';
     updateUploadGuardUI();
+    editor.check();
     pubModal.showModal();
   });
 
@@ -1328,6 +1512,7 @@
   $('#publish-form').addEventListener('submit', async e => {
     e.preventDefault();
     if (isLocked() || isPublishing) return;
+    if (!editor.confirmed()) return;
     if (hasVersionConflict) {
       $('#publish-error').textContent = '草稿已在其他标签页更新，请关闭弹窗并点击顶部「刷新同步最新草稿」后再发布。';
       return;
@@ -1422,6 +1607,7 @@
       }
       syncPublishQuotaUI();
       updateUploadGuardUI();
+      editor.clearPhone();
       $('#publish-result').hidden = false;
     } catch (err) {
       isPublishing = false;
@@ -1592,5 +1778,10 @@
     }
   });
 
+  const editor = window.createPartyEditor({
+    get: () => config, token: () => accessToken, save: scheduleSave, uploadMedia, renderFilmList,
+    busy: () => Boolean(pendingUploads || hasVersionConflict || getLetterValidationError() || isPublishing),
+    saved: () => !saveTimer && !activeDraftAbort && localDraftVersion === serverDraftVersion
+  });
   boot();
 })();

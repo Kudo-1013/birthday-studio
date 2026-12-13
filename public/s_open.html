@@ -96,7 +96,8 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 }
 .stage{cursor:url(assets/shared-sounds-and-cursor/hand2.webp) 23 1,pointer}
 .stage img{-webkit-user-drag:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;pointer-events:none}
-.gate{position:absolute;inset:0;z-index:70}
+.gate{position:absolute;inset:0;z-index:70;cursor:pointer}
+.tear-status{position:absolute;z-index:4;bottom:7%;left:50%;transform:translateX(-50%);white-space:nowrap;padding:.45em .85em;border:0;border-radius:6px;color:#473121;background:#fff7e8;font:14px system-ui}
 .lay2{position:absolute;inset:0}
 .half2{position:absolute;inset:0;will-change:transform}
 .pkg2{position:absolute;top:0;height:100%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
@@ -137,11 +138,32 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 var COVERS = [ { src:"", off:"", paper:"assets/shared-artwork/paper.webp", tile:[300,300], layers:[], flames:[] } ];
   /* ===== 通用封面：用户照片 → 拍立得相纸 / 拍立得相机；数字按年龄拼 ===== */
   var CC = (window.CFG && CFG.cover) || {}, PHOTO = CC.photo || "assets/photos-and-gifts/cover_def.webp", FR = CC.frame || "party", AGE = String(CC.age || 21);
-  var DGA = {"0":.8188, "1":.6563, "2":.7806, "3":.689, "4":1.0068, "5":.8522, "6":.7175, "7":.8179, "8":.7342, "9":.7868};
   var CK = {w:637, h:691, wk:[[.3477,.0883],[.387,.1172],[.4529,.0883],[.5055,.0912],[.5447,.0868],[.617,.1071]]};
   var CAMI = {w:406, h:276, scr:[30, 88, 196, 147]}, CAKE = [127, 744, 420, 420 * 691 / 637];
-  function loadImg(u){ return new Promise(function(res, rej){ var im = new Image(); im.onload = function(){ res(im); }; im.onerror = rej; im.src = u; }); }
-  function blobURL(cv){ return new Promise(function(res){ cv.toBlob(function(b){ res(URL.createObjectURL(b)); }, "image/png"); }); }
+  var images = new Map();
+  function loadImg(u){
+    if (!images.has(u)) images.set(u, new Promise(function(resolve, reject){
+      var im = new Image();
+      var timeout = setTimeout(function(){ finish(false); }, 6000);
+      function finish(ok){
+        clearTimeout(timeout); im.onload = im.onerror = null;
+        if (ok) resolve(im);
+        else { images.delete(u); reject(new Error('Image unavailable')); }
+      }
+      im.onload = function(){ finish(true); };
+      im.onerror = function(){ finish(false); };
+      im.src = u;
+    }));
+    return images.get(u);
+  }
+  function blobURL(cv){
+    return new Promise(function(resolve, reject){
+      cv.toBlob(function(blob){
+        if (blob) resolve(URL.createObjectURL(blob));
+        else reject(new Error('Could not render cover'));
+      }, 'image/png');
+    });
+  }
   function canvas(w, h){ var cv = document.createElement("canvas"); cv.width = Math.round(w); cv.height = Math.round(h); return cv; }
   function coverFit(g, im, x, y, w, h){ var r = Math.max(w / im.naturalWidth, h / im.naturalHeight), dw = im.naturalWidth * r, dh = im.naturalHeight * r;
     g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.drawImage(im, x + (w - dw) / 2, y + (h - dh) * .3, dw, dh); g.restore(); }
@@ -160,14 +182,15 @@ var COVERS = [ { src:"", off:"", paper:"assets/shared-artwork/paper.webp", tile:
     g2.strokeStyle = "rgba(0,0,0,.08)"; g2.lineWidth = 1; g2.strokeRect(14.5, 14.5, pw - 1, phh - 1);
     return {url: await blobURL(cv2), b:[337 - W / 2, 490 - m, W, H]};
   }
+  function digitSrc(digit){ return 'assets/wish-cake/S' + digit + '.webp'; }
   function digitLayers(){
     var d = AGE.replace(/\D/g, "").slice(0, 3).split(""); if (!d.length) d = ["2", "1"];
     var n = d.length, cxs = n === 1 ? [175] : n === 2 ? [170, 512] : [118, 337, 556];
-    return d.map(function(ch, i){ var h = n === 3 ? 330 : (i ? 440 : 420), w = h * DGA[ch], x = Math.max(6, Math.min(669 - w, cxs[i] - w / 2));
-      return {n:"num" + i, src:"assets/wish-cake/P" + ch + ".webp", b:[x, n === 3 ? 420 : (i ? 374 : 392), w, h], a:"slap", z:2}; });
+    return d.map(function(ch, i){ var h = n === 3 ? 330 : (i ? 440 : 420), w = h * DGS[ch], x = Math.max(6, Math.min(669 - w, cxs[i] - w / 2));
+      return {n:"num" + i, src:digitSrc(ch), b:[x, n === 3 ? 420 : (i ? 374 : 392), w, h], a:"slap", z:2}; });
   }
   /* ===== 相机封面的几种风格：贴纸都从参考图里抠出来，数字是银色铝膜气球 ===== */
-  var DGS = {"0":.7688, "1":.5417, "2":.788, "3":.7688, "4":.7628, "5":.694, "6":.7215, "7":.7613, "8":.7352, "9":.7238};
+  var DGS = {"0":257/314, "1":.5417, "2":.788, "3":239/314, "4":270/314, "5":.694, "6":250/314, "7":250/314, "8":251/314, "9":251/314};
   var CAM2 = {w:624, h:410, scr:[35, 126, 312, 236]};
   var STYS = {"party":{"dg":"top","hat":0,"L":[["assets/birthday-stickers/flags.webp",120,-26,724,0,2],["assets/birthday-stickers/starGoldBig.webp",24,92,80,-10,2],["assets/birthday-stickers/crown.webp",806,126,126,10,3],["assets/birthday-stickers/starDenim.webp",44,276,92,-12,3],["assets/birthday-stickers/starNavy.webp",880,352,54,8,3],["DIG",0,0,0,0,3],["CAM",150,468,660,-3,5],["assets/birthday-stickers/hatY.webp",106,378,116,-20,6],["assets/birthday-stickers/fav.webp",754,386,196,7,6],["assets/birthday-stickers/starBlue.webp",52,660,64,10,4],["assets/birthday-stickers/starGold.webp",886,668,50,0,4],["assets/birthday-stickers/starRed.webp",752,792,100,-8,6],["CAKE",294,800,372,0,7],["assets/photos-and-gifts/hatB.webp",26,930,128,-22,6],["assets/photos-and-gifts/hatA.webp",142,968,104,14,6],["assets/birthday-stickers/starFelt.webp",70,1086,86,-6,7],["assets/birthday-stickers/starDoodle.webp",22,1150,46,0,7],["assets/birthday-stickers/cupcake.webp",700,988,84,4,8],["assets/birthday-stickers/heart.webp",804,1060,100,8,6],["assets/birthday-stickers/starGoldBig.webp",858,926,58,12,5]],"w":960,"dh":290},"silver":{"dg":"top","hat":0,"L":[["assets/birthday-stickers/hbs.webp",96,52,484,0,2],["assets/birthday-stickers/star4.webp",26,40,66,-8,3],["assets/birthday-stickers/disco.webp",552,14,112,6,3],["assets/birthday-stickers/bear.webp",548,196,124,4,6],["DIG",0,0,0,0,4],["CAM",68,478,540,-3,5],["assets/birthday-stickers/cstar.webp",22,420,128,-14,6],["assets/birthday-stickers/bow.webp",22,728,170,-6,6],["assets/birthday-stickers/cstar2.webp",532,738,108,10,6],["CAKE",158,806,360,0,7],["assets/birthday-stickers/heart.webp",560,1066,98,8,6],["assets/birthday-stickers/star4.webp",40,1010,52,12,6]]},"flags":{"dg":"top","hat":1,"L":[["assets/birthday-stickers/flags.webp",18,-6,640,0,2],["assets/birthday-stickers/starF1.webp",28,318,72,-10,2],["assets/birthday-stickers/starF2.webp",570,322,80,12,2],["DIG",0,0,0,0,3],["CAM",76,522,526,-6,5],["assets/birthday-stickers/cstar.webp",50,478,110,-8,6],["assets/birthday-stickers/star4.webp",62,800,70,-18,6],["assets/birthday-stickers/cstar2.webp",522,792,104,12,6],["CAKE",168,828,340,0,7],["assets/birthday-stickers/starF1.webp",18,940,70,8,4],["assets/birthday-stickers/starF2.webp",586,986,70,-6,4],["assets/birthday-stickers/starF1.webp",70,1140,40,0,4]]},"disco":{"dg":"cake","hat":0,"L":[["assets/birthday-stickers/disco.webp",-46,-34,214,-8,2],["assets/birthday-stickers/discoR.webp",522,4,168,6,2],["assets/birthday-stickers/hbk.webp",132,98,420,-2,3],["assets/birthday-stickers/heartK.webp",584,246,74,12,3],["assets/birthday-stickers/star4.webp",132,262,62,-6,3],["assets/birthday-stickers/starRed.webp",216,26,60,10,3],["CAM",56,388,566,0,5],["assets/birthday-stickers/cstar.webp",470,330,96,14,6],["assets/birthday-stickers/cstar2.webp",20,690,92,-14,6],["DIG",0,0,0,0,6],["CAKE",160,812,356,0,7],["assets/birthday-stickers/star4.webp",318,770,46,8,8],["assets/birthday-stickers/cheart.webp",556,1110,84,-8,8]]},"zine":{"dg":"cake","hat":0,"L":[["assets/shared-artwork/bunting.webp",0,0,675,0,2],["assets/shared-artwork/happy.webp",160,168,317,-2,3],["assets/shared-artwork/birthday.webp",178,232,317,1,3],["assets/birthday-stickers/crown.webp",512,150,128,10,3],["assets/birthday-stickers/starDenim.webp",26,170,86,-12,3],["assets/birthday-stickers/starGold.webp",112,270,50,0,3],["CAM",70,388,540,4,5],["assets/birthday-stickers/hatY.webp",70,300,96,-18,6],["assets/birthday-stickers/fav.webp",470,316,170,6,6],["assets/birthday-stickers/starRed.webp",540,700,84,-8,6],["assets/birthday-stickers/starBlue.webp",30,742,64,10,6],["DIG",0,0,0,0,6],["CAKE",160,812,356,0,7],["assets/birthday-stickers/cupcake.webp",586,1036,64,4,8],["assets/birthday-stickers/starDoodle.webp",40,1110,66,0,8]]}};
   if (FR === "cam") FR = "silver";
@@ -177,23 +200,42 @@ var COVERS = [ { src:"", off:"", paper:"assets/shared-artwork/paper.webp", tile:
   function balloonDigits(v, cam, z){
     var d = AGE.replace(/\D/g, "").slice(0, 3).split(""); if (!d.length) d = ["2", "1"]; var n = d.length, out = [], i, h, w;
     if (v.dg === "top") { h = (v.dh || 270) * (n < 3 ? 1 : .74) * (v.hat ? .93 : 1); var y = cam[2] - h * .7, gap = -14, ws = d.map(function(c){ return h * DGS[c]; }), tot = ws.reduce(function(a, b){ return a + b; }, 0) + gap * (n - 1), x = cam[1] + cam[3] / 2 - tot / 2, rots = n > 1 ? [-7, 6, -4] : [-4];
-      for (i = 0; i < n; i++) { out.push({n:"num" + i, src:"assets/wish-cake/S" + d[i] + ".webp", b:[x, y + (i % 2) * 10, ws[i], h], r:rots[i], a:"slap", z:z}); x += ws[i] + gap; }
+      for (i = 0; i < n; i++) { out.push({n:"num" + i, src:digitSrc(d[i]), b:[x, y + (i % 2) * 10, ws[i], h], r:rots[i], a:"slap", z:z}); x += ws[i] + gap; }
       if (v.hat) { var f = out[0].b; out.push({n:"hat", src:"assets/photos-and-gifts/hatA.webp", b:[f[0] + f[2] * .3, f[1] - 112, 90, 90 * 294 / 212], r:-14, a:"pop", z:z + 1}); }
     } else { h = n < 3 ? 300 : 215; var cx = n === 1 ? [520] : n === 2 ? [118, 560] : [85, 195, 590], rr = n === 3 ? [-9, -4, 8] : [-9, 8];
-      for (i = 0; i < n; i++) { w = h * DGS[d[i]]; out.push({n:"num" + i, src:"assets/wish-cake/S" + d[i] + ".webp", b:[cx[i] - w / 2, 1180 - h, w, h], r:rr[i], a:"slap", z:z}); } }
+      for (i = 0; i < n; i++) { w = h * DGS[d[i]]; out.push({n:"num" + i, src:digitSrc(d[i]), b:[cx[i] - w / 2, 1180 - h, w, h], r:rr[i], a:"slap", z:z}); } }
     return out;
   }
   async function prepareV(c, v, ph){
-    var cam = null, ls = [], i, t; v.L.forEach(function(t){ if (t[0] === "CAM") cam = t; });
-    for (i = 0; i < v.L.length; i++) { t = v.L[i]; var z = Math.round(t[5] * 2);
-      if (t[0] === "DIG") { ls = ls.concat(balloonDigits(v, cam, z)); continue; }
-      if (t[0] === "CAM") { var fr = await camFrame(ph, t[3]); ls.push({n:"frame", src:fr.url, b:[t[1], t[2], t[3], fr.h], r:t[4], a:"slap", z:z}); continue; }
-      if (t[0] === "CAKE") { ls.push({n:"cake", src:"assets/wish-cake/cake.webp", b:[t[1], t[2], t[3], t[3] * CK.h / CK.w], r:0, a:"up", z:z}); continue; }
-      var im = await loadImg(t[0]); ls.push({n:"s" + i, src:t[0], b:[t[1], t[2], t[3], t[3] * im.naturalHeight / im.naturalWidth], r:t[4], a:/bunting|flags/.test(t[0]) ? "drop" : /hb|happy|birthday/.test(t[0]) ? "slap" : "pop", z:z}); }
-    c.layers = ls; var ck = ls.filter(function(p){ return p.n === "cake"; })[0].b;
+    var cam = v.L.find(function(t){ return t[0] === 'CAM'; });
+    var groups = await Promise.all(v.L.map(async function(t, i){
+      var z = Math.round(t[5] * 2);
+      if (t[0] === 'DIG') return balloonDigits(v, cam, z);
+      if (t[0] === 'CAM') {
+        var fr = await camFrame(ph, t[3]);
+        return [{n:'frame', src:fr.url, b:[t[1], t[2], t[3], fr.h], r:t[4], a:'slap', z:z}];
+      }
+      if (t[0] === 'CAKE') return [{n:'cake', src:'assets/wish-cake/cake.webp', b:[t[1], t[2], t[3], t[3] * CK.h / CK.w], r:0, a:'up', z:z}];
+      try {
+        var im = await loadImg(t[0]);
+        return [{n:'s' + i, src:t[0], b:[t[1], t[2], t[3], t[3] * im.naturalHeight / im.naturalWidth], r:t[4], a:/bunting|flags/.test(t[0]) ? 'drop' : /hb|happy|birthday/.test(t[0]) ? 'slap' : 'pop', z:z}];
+      } catch (err) { return []; }
+    }));
+    var layers = groups.flat().sort(function(a,b){ return a.z - b.z; });
+    var loaded = await Promise.all(layers.map(async function(p){
+      try { return [p, await loadImg(p.src)]; }
+      catch (err) { if (p.n === 'cake' || p.n === 'frame') throw err; return null; }
+    }));
+    c.layers = groups.flat().filter(function(p){ return loaded.some(function(pair){ return pair && pair[0] === p; }); });
+    var ck = layers.find(function(p){ return p.n === 'cake'; }).b;
     c.flames = CK.wk.map(function(k){ var x = ck[0] + k[0] * ck[2], y = ck[1] + k[1] * ck[3]; return [x - 6.5, y - 24, 13, 23, x, y]; });
-    var cv = canvas(IW, IH), g = cv.getContext("2d"), so = ls.map(function(p, j){ return [p, j]; }).sort(function(a, b){ return a[0].z - b[0].z || a[1] - b[1]; });
-    for (i = 0; i < so.length; i++) { var p = so[i][0], im2 = await loadImg(p.src), b = p.b; g.save(); g.translate(b[0] + b[2] / 2, b[1] + b[3] / 2); g.rotate((p.r || 0) * Math.PI / 180); g.drawImage(im2, -b[2] / 2, -b[3] / 2, b[2], b[3]); g.restore(); }
+    var cv = canvas(IW, IH), g = cv.getContext('2d');
+    loaded.forEach(function(pair){
+      if (!pair) return;
+      var p = pair[0], im = pair[1], b = p.b;
+      g.save(); g.translate(b[0] + b[2] / 2, b[1] + b[3] / 2); g.rotate((p.r || 0) * Math.PI / 180);
+      g.drawImage(im, -b[2] / 2, -b[3] / 2, b[2], b[3]); g.restore();
+    });
     g.fillStyle = "#2b1b12"; c.flames.forEach(function(f){ g.fillRect(f[4] - 1.2, f[5] - 6, 2.4, 6.5); });
     c.src = c.off = await blobURL(cv);
   }
@@ -421,17 +463,30 @@ function tearGate(alive, ready){
       ro = new ResizeObserver(renderGate);
       ro.observe(stage);
     }
-    function go(){ if (done || !alive()) return; if (!whole) renderGate(); if (!whole) return; done = true; off(); ac2(); capOff(); Promise.resolve(ready).then(function(){ if (!alive()) return;
+    function go(){ if (done || !alive()) return; if (!whole) renderGate(); if (!whole) return; done = true; off(); ac2(); capOff();
+      whole.animate([{opacity:1},{opacity:.85},{opacity:1}], {duration:360});
+      var status = h('<div role="status" class="tear-status">正在打开礼物…</div>');
+      gate.appendChild(status);
+      Promise.resolve(ready).then(function(ok){ if (!alive()) return;
+      status.remove();
+      if (!ok) {
+        var retry = h('<button type="button" class="tear-status">封面没加载好，点此重试</button>');
+        retry.onclick = function(){ READY = null; gate.remove(); play(); };
+        gate.appendChild(retry);
+        return;
+      }
       whole.animate([{transform:"none"}, {transform:"translateY(-1%)"}, {transform:"none"}], {duration:260});
       later(function(){ whole.remove(); snd("tear");
         halves.forEach(function(h, j){ var sg = j ? 1 : -1; h.style.visibility = "visible"; h.style.filter = "drop-shadow(0 0 1.6px rgba(255,250,240,.95)) drop-shadow(" + sg * 6 + "px 8px 12px rgba(0,0,0,.35))";
           h.animate([{transform:"none"}, {transform:"translateX(" + sg * 3 + "%) rotate(" + sg * 6 + "deg)", offset:.4}, {transform:"translateX(" + sg * 78 + "%) translateY(12%) rotate(" + sg * 24 + "deg)"}], {duration:1200, easing:"cubic-bezier(.4,0,.75,.55)", fill:"forwards"}); });
         later(function(){ snd("whoosh"); }, 500); later(function(){ prog(1); res(); }, 650); later(function(){ gate.remove(); }, 1500); }, 260); });
     }
-    function dn(e){ ac2(); d0 = [e.clientX, e.clientY]; }
+    function dn(e){ if (e.button !== 0) return; ac2(); d0 = [e.clientX, e.clientY]; }
     function mv(e){ if (d0 && Math.hypot(e.clientX - d0[0], e.clientY - d0[1]) > Math.max(12, W * .03)) go(); }
     function up(){ if (d0) go(); d0 = null; }
-    function off(){ cancelAnimationFrame(waitRaf); window.removeEventListener("resize", onRz); if (ro) { ro.disconnect(); ro = null; } stage.removeEventListener("pointerdown", dn); stage.removeEventListener("pointermove", mv); stage.removeEventListener("pointerup", up); }
+    function key(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }
+    function off(){ stage.removeEventListener('keydown',key); cancelAnimationFrame(waitRaf); window.removeEventListener("resize", onRz); if (ro) { ro.disconnect(); ro = null; } stage.removeEventListener("pointerdown", dn); stage.removeEventListener("pointermove", mv); stage.removeEventListener("pointerup", up); }
+    stage.addEventListener('keydown',key);
     stage.addEventListener("pointerdown", dn); stage.addEventListener("pointermove", mv); stage.addEventListener("pointerup", up); cleanups.push(off);
   });
 }
@@ -445,7 +500,7 @@ async function play(){
   if (!READY) READY = prepare();
   var built = READY.then(function(){ if (!alive()) return; build();
     var imgs = Array.prototype.slice.call(stage.querySelectorAll("img"));
-    return Promise.race([Promise.all(imgs.map(function(im){ return im.decode ? im.decode().catch(function(){}) : Promise.resolve(); })), sleep(6000)]); });
+    return Promise.race([Promise.all(imgs.map(function(im){ return im.decode ? im.decode().catch(function(){}) : Promise.resolve(); })), sleep(2000)]).then(function(){ return true; }); });
   if (!stage.querySelector(".gate")) { stage.innerHTML = ""; stage.style.backgroundImage = "url('" + COVERS[cur].paper + "')"; }
   await tearGate(alive, built); if (!alive()) return;
   var pcs = Array.prototype.slice.call(stage.querySelectorAll(".pc"));

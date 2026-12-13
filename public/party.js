@@ -14,11 +14,31 @@
   // ==================== THEME & SALUTATION HELPERS ====================
 
   function applyTheme(themeId) {
-    const preset = schema.THEME_PRESETS[themeId] || schema.THEME_PRESETS['rose-cream'];
     const root = document.documentElement;
-    Object.entries(preset.vars).forEach(([k, v]) => root.style.setProperty(k, v));
+    const preset = schema.THEME_PRESETS[themeId];
+    const colors = schema.paletteFor(themeId, config.customTheme && config.customColors);
+    const tinted = config.customTheme || Boolean(preset.vars['--film-bg']);
+    root.classList.toggle('tinted', tinted);
+    const vars = { ...colors, '--finale-glow': colors['--finale-glow'] + (preset.vars['--finale-glow'].slice(7) || '66') };
+    const read = schema.readableColor;
+    const paper = colors['--paper'];
+    for (const key of ['--ink','--muted','--rose']) {
+      if (tinted) vars[key] = read(paper, colors[key]);
+    }
+    vars['--accent-fill'] = colors['--rose'];
+    vars['--on-accent'] = read(colors['--rose'], '#fff8ef');
+    for (const scene of ['balloon', 'gift', 'film', 'finale']) {
+      const bg = colors['--' + scene + '-bg'];
+      for (const role of ['ink','muted','rose']) {
+        vars['--' + scene + '-' + role] = read(bg, colors['--' + role]);
+      }
+    }
+    for (const key of ['pink','gold','mint','rose']) {
+      vars['--on-' + key] = read(colors['--' + key], '#302339');
+    }
+    Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', preset.vars['--paper']);
+    if (metaTheme) metaTheme.setAttribute('content', paper);
   }
 
   function resolveSalutation() {
@@ -49,11 +69,20 @@
   let currentAudioSrc = '';
 
   function syncMusicSource() {
-    const desiredSrc = config.musicMode === 'chime' ? '' : (config.musicSrc || '');
+    $('#music-toggle').hidden = !config.musicEnabled;
+    if (!config.musicEnabled && musicOn) stopMusic();
+    const desiredSrc = !config.musicEnabled ? '' : config.musicMode === 'only-one' ? '/bgm-only-one.mp3?v=2'
+      : config.musicMode === 'chime' ? '' : (config.musicSrc || '');
     const desiredVol = Number(config.musicVolume) || 0.35;
 
     if (desiredSrc === currentAudioSrc) {
-      if (musicAudio) musicAudio.volume = desiredVol;
+      if (musicAudio) {
+        musicAudio.volume = desiredVol;
+        if (musicAudio.readyState) {
+          const clip = schema.musicClip(config, musicAudio.duration);
+          if (musicAudio.currentTime < clip.start || musicAudio.currentTime >= clip.end) musicAudio.currentTime = clip.start;
+        }
+      }
       return;
     }
 
@@ -63,9 +92,10 @@
 
     if (desiredSrc) {
       musicAudio = new Audio();
-      musicAudio.preload = 'none';
+      musicAudio.preload = !isPreview && /^\/(?!\/)/.test(desiredSrc) ? 'metadata' : 'none';
       musicAudio.src = desiredSrc;
       musicAudio.loop = true;
+      schema.bindClip(musicAudio, () => config);
       musicAudio.volume = desiredVol;
       musicAudio.addEventListener('error', () => {
         stopMusic();
@@ -109,7 +139,8 @@
   }
 
   async function startMusic() {
-    if (musicOn) return;
+    if (!config.musicEnabled) return;
+    if (musicOn || !voice.paused) return;
     const epoch = ++musicEpoch;
     try {
       if (musicAudio) {
@@ -145,6 +176,7 @@
   }
 
   $('#music-toggle').addEventListener('click', () => {
+    if (!voice.paused) return;
     if (musicOn) {
       manuallyPaused = true;
       stopMusic();
@@ -169,7 +201,7 @@
       }
       setGuest(name);
     }
-    $('#cake').scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth' });
+    $('#party-content > section:not([hidden])')?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth' });
     if (!manuallyPaused && !isPreview) startMusic();
     confettiBurst();
   });
@@ -179,6 +211,8 @@
   // ==================== CAKE & MICROPHONE ====================
 
   let blown = false, micEpoch = 0, micStream, micContext, micFrame, micTimeout, listening = false;
+
+
 
   function stopMic() {
     micEpoch++;
@@ -341,8 +375,12 @@
   function renderBalloons() {
     const grid = $('#balloon-grid');
     grid.innerHTML = '';
-    const wishes = Array.isArray(config.wishes) && config.wishes.length ? config.wishes : schema.DEFAULT_PARTY_CONFIG.wishes;
+    const wishes = config.wishes.slice(0, config.balloonCount);
     const total = wishes.length;
+    grid.classList.toggle('compact', total === 6 || total === 9);
+    const copy = schema.balloonCopy(config);
+    $('#balloon-subtext').textContent = copy.balloonSubtext;
+    const summary = copy.balloonDoneText || `${total}份祝福，全部送达。`;
 
     // Prune popped indices out of range
     for (const idx of [...popped]) {
@@ -353,7 +391,7 @@
     $('#balloon-count').textContent = `${popped.size} / ${total}`;
     $('#balloon-summary').textContent =
       popped.size === total
-        ? config.balloonDoneText || `${total}份祝福，全部送达。愿你的新一岁，被温柔包围。`
+        ? summary
         : '不用着急，每一句祝福都在这里等你。';
 
     wishes.forEach((wishItem, i) => {
@@ -411,7 +449,7 @@
         keepsake.hidden = false;
         $('#balloon-count').textContent = `${popped.size} / ${total}`;
         if (popped.size === total) {
-          $('#balloon-summary').textContent = config.balloonDoneText || `${total}份祝福，全部送达。`;
+          $('#balloon-summary').textContent = summary;
         }
         reveal();
         if (isSecret) confettiBurst();
@@ -426,13 +464,30 @@
 
   // ==================== GIFT BOX ====================
 
+  function syncGiftContents() {
+    const photo = $('#gift-photo');
+    const src = config.showGiftSection && config.showGiftPhoto && config.giftPhoto;
+    const code = config.pickupCode.trim();
+    const title = src && !code && config.giftDialogTitle === '取件码' ? '送给你的礼物' : config.giftDialogTitle;
+    $('#pickup-title').textContent = title;
+    $('#pickup-code').textContent = code || title + '待补充';
+    $('#pickup-code').hidden = Boolean(src && !code);
+    $('#pickup-code').classList.toggle('has-code', Boolean(code));
+    photo.hidden = !src;
+    if (!src) photo.removeAttribute('src');
+    else if (photo.getAttribute('src') !== src) photo.src = src;
+  }
+  $('#gift-photo').onerror = () => {
+    $('#gift-photo').hidden = true;
+    if (!config.pickupCode.trim()) {
+      $('#pickup-code').textContent = '照片暂时没加载出来，请重新打开礼盒。';
+      $('#pickup-code').hidden = false;
+    }
+    $('#gift-photo').removeAttribute('src');
+  };
   function unwrapGift() {
     dialogTrigger = $('#gift-box');
-    const title = config.giftDialogTitle || '取件码';
-    const code = (config.pickupCode || '').trim();
-    $('#pickup-title').textContent = title;
-    $('#pickup-code').textContent = code || `${title}待补充`;
-    $('#pickup-code').classList.toggle('has-code', Boolean(code));
+    syncGiftContents();
     $('#gift-box').classList.add('opened');
     $('#gift-dialog').showModal();
     confettiBurst();
@@ -495,6 +550,28 @@
     $('#letter-text').hidden = false;
   });
 
+  const voice = $('#voice-player');
+  let resumeAfterVoice = false;
+  voice.onplay = () => {
+    $('#music-toggle').disabled = true;
+    resumeAfterVoice = musicOn || Boolean(musicAudio && !musicAudio.paused);
+    stopMusic();
+  };
+  voice.onpause = () => {
+    $('#music-toggle').disabled = false;
+    if (resumeAfterVoice && !manuallyPaused) startMusic();
+    resumeAfterVoice = false;
+  };
+  function syncVoice() {
+    const src = config.showLetterSection && config.voiceSrc;
+    $('#voice-note').hidden = !src;
+    if ((voice.getAttribute('src') || '') === (src || '')) return;
+    voice.pause();
+    if (src) voice.src = src;
+    else voice.removeAttribute('src');
+    voice.load();
+  }
+  $('#letter-dialog').addEventListener('close', () => voice.pause());
   let letterOpening = false;
   $('#letter-open').addEventListener('click', () => {
     if (letterOpening || $('#letter-dialog').open) return;
@@ -502,7 +579,7 @@
     dialogTrigger = $('#letter-open');
     $('#letter-open').classList.add('opened');
     setTimeout(() => {
-      $('#letter-dialog').showModal();
+      if (config.showLetterSection) $('#letter-dialog').showModal();
       letterOpening = false;
     }, reducedMotion ? 0 : 500);
   });
@@ -668,6 +745,7 @@
         image.decoding = 'async';
         image.alt = photo.caption || `第${index + 1}张照片`;
         image.className = 'film-img';
+        schema.positionPhoto(image, photo);
         image.addEventListener('load', () => {
           button.classList.add('has-photo');
           placeholder.hidden = true;
@@ -679,7 +757,10 @@
           if (lbl) lbl.textContent = '照片暂时无法加载';
         });
         image.src = photo.src;
-        button.prepend(image);
+        const frame = document.createElement('span');
+        frame.className = 'film-mask';
+        frame.append(image);
+        button.prepend(frame);
       }
 
       button.addEventListener('click', () => {
@@ -1005,7 +1086,7 @@
 
   function updateSky(active) {
     cancelAnimationFrame(skyFrame);
-    skyActive = active && !document.hidden;
+    skyActive = active && config.showFireworks && !document.hidden;
     if (skyActive && !reducedMotion) {
       lastSkyTime = 0;
       skyFrame = requestAnimationFrame(skyLoop);
@@ -1022,6 +1103,7 @@
   document.addEventListener('visibilitychange', () => updateSky(skyVisible));
 
   function pointerFirework(event) {
+    if (!config.showFireworks) return;
     const r = sky.getBoundingClientRect();
     firework(event.clientX - r.left, event.clientY - r.top);
   }
@@ -1066,6 +1148,68 @@
 
   let lastFilmSignature = '';
 
+  let journeyLayout = '';
+  function syncJourney() {
+    const layout = config.chapterOrder.join(',');
+    if (layout !== journeyLayout) {
+      const nav = $('.journey-nav');
+      const last = nav.querySelector('a[href="#finale"]');
+      for (const id of config.chapterOrder) {
+        const link = nav.querySelector('a[href="#' + id + '"]');
+        const dot = link.nextElementSibling;
+        nav.insertBefore(link, last);
+        nav.insertBefore(dot, last);
+        $('#party-content').insertBefore(document.getElementById(id), $('#finale'));
+      }
+      journeyLayout = layout;
+    }
+    for (const [id, key] of Object.entries(schema.OPTIONAL_SECTIONS)) {
+      const hidden = !config[key];
+      const section = document.getElementById(id);
+      if (id === 'cake' && hidden && !section.hidden) stopMic();
+      section.hidden = hidden;
+      const link = $(`.journey-nav a[href="#${id}"]`);
+      link.hidden = hidden;
+      if (hidden && section.contains(dialogTrigger)) $('dialog[open]')?.close();
+    }
+    const finale = $('#finale');
+    const endLink = $('.journey-nav a[href="#finale"]');
+    const showEnd = config.showFireworks || config.showBirthdayCard;
+    finale.hidden = !showEnd;
+    finale.classList.toggle('quiet-finale', !config.showFireworks);
+    $('#fireworks').hidden = $('.firework-hint').hidden = $('#finale [data-secret]').hidden = !config.showFireworks;
+    $('#download-button').hidden = !config.showBirthdayCard;
+    endLink.hidden = !showEnd;
+    endLink.textContent = config.showFireworks ? '烟花' : '贺卡';
+    if (!config.showFireworks) sparks = [];
+    updateSky(skyVisible);
+
+    const replyMount = $('#party-reply-mount');
+    const replyOnly = $('#party-reply-only');
+    const target = showEnd ? $('.finale-content') : replyOnly;
+    if (replyMount.parentElement !== target) target.append(replyMount);
+    replyOnly.hidden = showEnd || !replyMount.childElementCount;
+
+    const nav = $('.journey-nav');
+    const links = [...nav.querySelectorAll('a')];
+    const activeLinks = links.filter(link => !link.hidden);
+    nav.hidden = !activeLinks.length;
+    for (const link of links) {
+      const separator = link.nextElementSibling;
+      if (separator?.tagName === 'SPAN') separator.hidden = link.hidden || link === activeLinks.at(-1);
+    }
+    const chapters = document.querySelectorAll('#party-content > section:not([hidden])');
+    $('#entry-form').hidden = !chapters.length;
+    if (!chapters.length && config.recipient) {
+      $('#welcome-locked-sub').hidden = false;
+      $('#welcome-locked-sub').textContent = '生日快乐，' + config.recipient + '！';
+    }
+    chapters.forEach((section, i) => {
+      const label = section.querySelector('.eyebrow');
+      if (label) label.textContent = label.textContent.replace(/^\d+(?=\s*\/)/, String(i + 1).padStart(2, '0'));
+    });
+  }
+
   function applyConfig(nextRaw, options = {}) {
     config = schema.normalizePartyConfig(nextRaw);
     applyTheme(config.theme);
@@ -1104,8 +1248,7 @@
     // Balloons
     $('#balloon-eyebrow').textContent = config.balloonEyebrow;
     $('#balloon-heading').textContent = config.balloonHeading;
-    $('#balloon-subtext').textContent = config.balloonSubtext;
-    renderBalloons();
+    if (config.showBalloonSection) renderBalloons();
 
     // Filmstrip
     $('#film-title').textContent = config.filmTitle;
@@ -1113,37 +1256,44 @@
     $('#film-sound').setAttribute('aria-pressed', String(filmSoundEnabled));
     $('#film-sound').setAttribute('aria-label', filmSoundEnabled ? '关闭胶卷音效' : '开启胶卷音效');
     const filmSig = JSON.stringify(config.filmPhotos);
-    if (filmSig !== lastFilmSignature || options.forceFilm) {
+    if (config.showFilmSection && (filmSig !== lastFilmSignature || options.forceFilm)) {
       lastFilmSignature = filmSig;
       const revealCount = isPreview ? Math.min(3, config.filmPhotos.length || 6) : revealedFrames;
       renderFilmstrip(revealCount);
     }
 
     // Gift section
-    const showGift = Boolean(config.showGiftSection);
-    $('#gifts').hidden = !showGift;
-    document.querySelectorAll('.nav-gift-link, .nav-gift-sep').forEach(el => {
-      el.hidden = !showGift;
-    });
     $('#gift-arrival').textContent = config.giftArrival;
-    $('#gift-pickup-note').textContent = config.giftPickupNote;
-    $('#pickup-title').textContent = config.giftDialogTitle;
+    const photoOnly = config.showGiftPhoto && config.giftPhoto && !config.pickupCode.trim();
+    $('#gift-pickup-note').textContent = photoOnly && config.giftPickupNote === schema.DEFAULT_PARTY_CONFIG.giftPickupNote
+      ? '点开礼盒，看看为你准备的惊喜。' : config.giftPickupNote;
+    if ($('#gift-dialog').open) syncGiftContents();
 
     // Letter
     $('#letter-eyebrow').textContent = config.letterEyebrow;
     $('#letter-heading').textContent = config.letterHeading;
     $('#letter-subtext').textContent = config.letterSubtext;
-    renderLetter();
+    if (config.showLetterSection) renderLetter();
+    syncVoice();
 
     // Finale & Footer
     $('#finale-eyebrow').textContent = config.finaleEyebrow;
     $('#finale-subtext').textContent = config.finaleSubtext;
     $('#footer-left').textContent = config.footerLeft;
     $('#footer-center').textContent = config.footerCenter;
+    syncJourney();
   }
 
   // ==================== BOOTSTRAP (LIVE PREVIEW / DEMO / PUBLISHED SLUG) ====================
 
+  if (params.has('phone')) {
+    window.startPhonePreview({
+      apply: data => applyConfig(data,{preserveGuest:true}),
+      visibility: setPartyContentVisible,
+      stop: () => { resumeAfterVoice = false; voice.pause(); stopMusic(); }
+    });
+    return;
+  }
   if (isPreview) {
     window.addEventListener('message', event => {
       if (event.origin !== location.origin) return;
@@ -1153,6 +1303,7 @@
         applyConfig(data.config, { preserveGuest: true });
       } else if (data.type === 'PARTY_SCROLL_TO' && data.section) {
         const target = document.getElementById(data.section);
+        if (target?.hidden) return;
         if (target) {
           const top = target.getBoundingClientRect().top + window.scrollY;
           window.scrollTo({ top, behavior: reducedMotion ? 'instant' : 'smooth' });
@@ -1237,6 +1388,7 @@
           defaultAuthor: config.recipient || '',
           unlockToken: unlockToken || ''
         });
+        syncJourney();
       }
     }
 

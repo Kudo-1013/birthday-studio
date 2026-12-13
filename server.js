@@ -11,13 +11,15 @@ const crypto = require('node:crypto');
 const express = require('express');
 const multer = require('multer');
 const QRCode = require('qrcode');
+const phone = require('./lib/phone-preview');
 
 const {
   THEME_PRESETS,
   BGM_PRESETS,
   WISH_INSPIRATIONS,
   DEFAULT_PARTY_CONFIG,
-  normalizePartyConfig
+  normalizePartyConfig,
+  uploadedImage
 } = require('./public/shared/default-config.js');
 const {
   DEFAULT_LETTER_CONFIG,
@@ -199,10 +201,16 @@ function getSafeNetlifyContext() {
 }
 
 let initializedOnce = false;
+let initialization = null;
 async function initServer() {
-  await initStore();
-  ensureRuntimeSetupToken();
-  initializedOnce = true;
+  if (initializedOnce) return;
+  if (!initialization) {
+    initialization = initStore().then(() => {
+      ensureRuntimeSetupToken();
+      initializedOnce = true;
+    }).finally(() => { initialization = null; });
+  }
+  await initialization;
 }
 
 function parseTrustProxySetting(raw) {
@@ -375,11 +383,74 @@ function verifySiteUnlockToken(token, slug, passcode) {
   return timingSafeEqualText(tSig, expectedSig);
 }
 
-function sanitizePublicSiteConfig(config) {
+// Keep the full draft for editing. Recipients only receive the selected chapters.
+function sanitizePublicSiteConfig(config, template) {
   if (!config || typeof config !== 'object') return config;
   const access = config.access && typeof config.access === 'object' ? { ...config.access } : {};
   delete access.passcode;
-  return { ...config, access };
+  const visible = { ...config, access };
+  if (template === 'letter') {
+    visible.media = { ...config.media };
+    if (config.musicEnabled === false) visible.bgm = { ...config.bgm, mode: 'default', url: '' };
+    if (config.on?.open === false) delete visible.media.cover;
+    if (config.on?.pola === false) delete visible.media.pola;
+    if (config.on?.film === false) {
+      for (const key of Object.keys(visible.media)) if (key.startsWith('film')) delete visible.media[key];
+    }
+    if (config.on?.gift === false) delete visible.media.gift;
+    if (config.on?.trip === false) {
+      for (const key of Object.keys(visible.media)) if (key.startsWith('trip')) delete visible.media[key];
+    }
+    if (config.on?.kids === false) {
+      delete visible.media.kidL;
+      delete visible.media.kidR;
+    }
+    return visible;
+  }
+
+  if (config.musicEnabled === false) delete visible.musicSrc;
+  if (config.showCakeSection === false) {
+    for (const key of ['cakeEyebrow','cakeHeading','cakeSubtext','cakeCaptionBefore','cakeCaptionAfter','cakeMessageBefore','cakeMessageAfter']) delete visible[key];
+  }
+  if (config.showFireworks === false) {
+    delete visible.finaleSecretTitle;
+    delete visible.finaleSecretText;
+  }
+  if (config.showBirthdayCard === false) {
+    delete visible.cardWishLine1;
+    delete visible.cardWishLine2;
+  }
+  if (config.showBalloonSection === false) {
+    delete visible.wishes;
+    delete visible.balloonHeading;
+    delete visible.balloonSubtext;
+    delete visible.balloonDoneText;
+    delete visible.balloonEyebrow;
+  } else if (Array.isArray(config.wishes)) {
+    visible.wishes = config.wishes.slice(0, config.balloonCount);
+  }
+  if (config.showFilmSection === false) {
+    delete visible.filmPhotos;
+    delete visible.filmTitle;
+  }
+  if (config.showGiftSection === false || !config.showGiftPhoto) delete visible.giftPhoto;
+  if (config.showGiftSection === false) {
+    delete visible.giftArrival;
+    delete visible.giftPickupNote;
+    delete visible.giftDialogTitle;
+    delete visible.pickupCode;
+    delete visible.trackingNumber;
+  }
+  if (config.showLetterSection === false) {
+    delete visible.voiceSrc;
+    delete visible.letter;
+    delete visible.letterImage;
+    delete visible.letterSalutation;
+    delete visible.letterHeading;
+    delete visible.letterSubtext;
+    delete visible.letterEyebrow;
+  }
+  return visible;
 }
 
 function getRecipientDisplayName(template, config) {
@@ -438,16 +509,11 @@ app.use((req, res, next) => {
 // Ensure persistent store is initialized and synced across Netlify instances for every dynamic route
 app.use(async (req, _res, next) => {
   try {
-    const p = req.path || '';
-    if (
-      p.startsWith('/assets/')
-      || p.startsWith('/shared/')
-      || p.startsWith('/s_')
-      || p.startsWith('/bgm')
-      || (!p.startsWith('/uploads/') && /\.(?:css|js|svg|png|jpg|jpeg|webp|ico|woff2?|mp3)$/i.test(p))
-    ) {
-      return next();
-    }
+    const p = req.path.toLowerCase().replace(/\/+$/, '') || '/';
+    const legacyStudioLink = ['/studio', '/studio/letter'].includes(p) && req.query.token;
+    const demo = ['/api/sites/demo', '/api/sites/demo-letter'].includes(p);
+    const readsState = legacyStudioLink || (!demo && /^\/(?:api|p|uploads)(?:\/|$)/.test(p));
+    if (!readsState) return next();
     if (!initializedOnce) {
       await initServer();
     } else {
@@ -889,10 +955,12 @@ function canReadMedia(req) {
   if (!owner || owner.takedown) return false;
   if (!owner.revoked && owner.boundBrowserId && owner.boundBrowserId === getBrowserCookie(req)) return true;
 
+  if (phone.mediaAllowed(req, owner, sanitizePublicSiteConfig)) return true;
+
   // A recipient may see only files referenced in the current published revision.
   const site = ownGet(db.sites, owner.slug);
   if (!site || site.accessToken !== owner.accessToken ||
-      !containsMedia(site.config, '/uploads/' + folder + '/' + filename)) return false;
+      !containsMedia(sanitizePublicSiteConfig(site.config, site.template), '/uploads/' + folder + '/' + filename)) return false;
   const lock = evaluateSiteLock(site.template, site.config);
   if (!lock.locked) return true;
   if (lock.lockType !== 'passcode') return false;
@@ -2635,6 +2703,7 @@ app.post('/api/redeem', requireSameOriginIfPresent, async (req, res) => {
         throw err;
       }
       const wasDifferentBrowser = Boolean(dEnt.boundBrowserId && dEnt.boundBrowserId !== browserId);
+      delete dEnt.phonePreview;
       dEnt.boundBrowserId = browserId;
       dEnt.recoveryCode = dEnt.recoveryCode || dEnt.redeemCode || rawCode;
       dEnt.updatedAt = new Date().toISOString();
@@ -2903,6 +2972,7 @@ app.get('/api/studio/session', requireEntitlement, async (req, res) => {
     qrDataUrl,
     publishedAt: ent.publishedAt || (site ? site.publishedAt : null),
     draftVersion: Number(ent.draftVersion || 0),
+    lastDraftTabId: ent.lastDraftTabId || '',
     views: site ? site.views : 0,
     replies: siteReplies,
     replyCount: siteReplies.length,
@@ -2939,10 +3009,52 @@ app.delete('/api/studio/replies/:replyId', requireEntitlement, async (req, res) 
   res.json({ ok: true });
 });
 
+// Existing customers may keep their original film links, but cannot add new ones.
+function checkDraftMedia(ent, config) {
+  const ownsFolder = src => [mediaFolder(ent.accessToken), ent.accessToken.slice(0, 16)].includes(src.split('/')[2]);
+  if (normalizeTemplate(ent.template) === 'letter') {
+    const gift = config.media?.gift?.url;
+    return (!gift || ownsFolder(gift)) && (!config.voiceSrc || ownsFolder(config.voiceSrc));
+  }
+  const owned = src => uploadedImage(src) && [mediaFolder(ent.accessToken), ent.accessToken.slice(0, 16)].includes(src.split('/')[2]);
+  if (config.voiceSrc && ![mediaFolder(ent.accessToken), ent.accessToken.slice(0, 16)].includes(config.voiceSrc.split('/')[2])) return false;
+  const existing = new Set((ent.draftConfig?.filmPhotos || []).map(photo => photo?.src));
+  return (!config.giftPhoto || owned(config.giftPhoto)) &&
+    config.filmPhotos.every(({src}) => !src || owned(src) || existing.has(src));
+}
+
+const previewLimit = createRateLimiter({windowMs:60000,max:90});
+app.post('/api/studio/phone', requireSameOriginIfPresent, requireEntitlement, requireUnpublished, async (req,res) => {
+  const ent = req.entitlement;
+  if (ent.takedown) return res.sendStatus(403);
+  const ticket = phone.issue(getOrigin(req), ent.template);
+  const result = await phone.details(ticket);
+  await commitDbMutation(db => {
+    const current = ownGet(db.entitlements,ent.accessToken);
+    if (!current || current.revoked || current.boundBrowserId !== ent.boundBrowserId || isEntitlementLocked(current)) {
+      throw Object.assign(new Error('请重新打开配置台。'),{statusCode:403});
+    }
+    current.phonePreview = ticket.grant;
+  });
+  res.json(result);
+});
+app.delete('/api/studio/phone', requireSameOriginIfPresent, requireEntitlement, async (req,res) => {
+  await commitDbMutation(db => {
+    const current = ownGet(db.entitlements,req.entitlement.accessToken);
+    if (current && current.boundBrowserId === req.entitlement.boundBrowserId) delete current.phonePreview;
+  });
+  res.json({ok:true});
+});
+app.get('/api/party-preview', previewLimit, (req,res) => {
+  const ent = Object.values(getDb().entitlements).find(item => phone.valid(item,req.get('x-party-preview')));
+  return phone.send(req,res,ent,sanitizePublicSiteConfig);
+});
+
 app.put('/api/studio/draft', requireEntitlement, requireUnpublished, async (req, res) => {
   const token = req.entitlement.accessToken;
   const template = normalizeTemplate(req.entitlement.template);
   const normalized = normalizeConfigForTemplate(template, req.body?.config);
+  if (!checkDraftMedia(req.entitlement, normalized)) return res.status(400).json({error:'请从本机上传胶卷或礼物照片。'});
   const rawClientVer = req.body?.clientVersion;
   const clientVersion = Number.isInteger(rawClientVer) && rawClientVer > 0 ? rawClientVer : null;
   const rawBaseVer = req.body?.baseDraftVersion;
@@ -3061,6 +3173,7 @@ app.post('/api/studio/publish', requireEntitlement, async (req, res) => {
 
   const template = normalizeTemplate(ent.template);
   const cleanConfig = normalizeConfigForTemplate(template, req.body?.config || ent.draftConfig);
+  if (!checkDraftMedia(ent, cleanConfig)) return res.status(400).json({error:'请从本机上传胶卷或礼物照片。'});
   const rawBaseVer = req.body?.baseDraftVersion;
   const baseDraftVersion = Number.isInteger(rawBaseVer) && rawBaseVer >= 0 ? rawBaseVer : null;
 
@@ -3147,6 +3260,7 @@ app.post('/api/studio/publish', requireEntitlement, async (req, res) => {
       dEnt.publishCount = currentCount + 1;
     }
 
+    delete dEnt.phonePreview;
     dEnt.draftConfig = cleanConfig;
     dEnt.draftVersion = serverVersion + 1;
     dEnt.updatedAt = now;
@@ -3261,7 +3375,7 @@ app.get('/api/sites/:slug', async (req, res) => {
     isDemo: false,
     publishedAt: site.publishedAt,
     ...await cardLink(req, site.slug),
-    config: sanitizePublicSiteConfig(normalizedConfig)
+    config: sanitizePublicSiteConfig(normalizedConfig, template)
   });
 });
 
@@ -3330,7 +3444,7 @@ app.post('/api/sites/:slug/unlock', requireSameOriginIfPresent, siteUnlockLimite
     publishedAt: site.publishedAt,
     unlockToken,
     ...await cardLink(req, site.slug),
-    config: sanitizePublicSiteConfig(normalizedConfig)
+    config: sanitizePublicSiteConfig(normalizedConfig, template)
   });
 });
 
@@ -4066,5 +4180,6 @@ module.exports = {
   initServer,
   closeServer: closeStore,
   configureNetlifyRuntime,
+  sanitizePublicSiteConfig,
   startLocalServer
 };

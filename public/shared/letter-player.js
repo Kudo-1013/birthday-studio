@@ -200,6 +200,7 @@
       return r ? r.out : null;
     };
     const c = { _tab: seg.tab || '' };
+    if (seg.id === 'greeting') c.greeting = { recipient: clean(state.bp?.a), message: clean(state.card), sender: clean(state.bp?.b) };
     if (seg.id === 'open') {
       c.cover = { photo: out('cover'), frame: 'party', age: state.age || 21 };
       return Promise.resolve(c);
@@ -242,8 +243,9 @@
       });
       return Promise.resolve(c);
     }
-    if (seg.id === 'gift' && clean(state.door)) {
+    if (seg.id === 'gift') {
       c.door = clean(state.door);
+      c.giftPhoto = out('gift');
       return Promise.resolve(c);
     }
     if (seg.id === 'kids') {
@@ -255,9 +257,9 @@
   }
 
   const TPL = {};
-  function tpl(file) {
+  function tpl(file, priority) {
     if (!TPL[file]) {
-      TPL[file] = fetchRetry('/' + file).then(r => {
+      TPL[file] = fetchRetry('/' + file, priority ? { priority } : undefined).then(r => {
         if (!r.ok) throw new Error(file);
         return r.text();
       });
@@ -268,10 +270,23 @@
     return TPL[file];
   }
 
+  function sceneFile(seg, state) {
+    return seg.id === 'trip' && state.tripMap === 'rail' ? 's_rail.html' : seg.file;
+  }
+
+  function warmScene(seg, state) {
+    if (seg && !navigator.connection?.saveData) tpl(sceneFile(seg, state), 'low').catch(() => {});
+  }
+
   function pageFor(seg, state, getMediaRec, pre) {
-    const file = seg.id === 'trip' && state.tripMap === 'rail' ? 's_rail.html' : seg.file;
+    const file = sceneFile(seg, state);
     return Promise.all([tpl(file), cfgFor(seg, state, getMediaRec)]).then(a => {
       if (pre) a[1]._pre = 1;
+      const colors = LC.sceneColors(state);
+      const skin = colors && seg.id === 'greeting' ? '<style>body{background:' + colors['--paper'] + ';color:' + colors['--ink'] + '}#sender{color:' + colors['--rose'] + '}</style>'
+        : colors ? '<style>html.embed .stage::before{content:"";position:absolute;inset:0;z-index:66;pointer-events:none;' +
+        'background:linear-gradient(150deg,' + colors['--paper'] + '75,transparent 45%,' +
+        colors['--rose'] + '36);box-shadow:inset 0 0 0 3px ' + colors['--line'] + '}</style>' : '';
       const json = JSON.stringify(a[1]).replace(/</g, '\\u003c');
       let baseHref = '/';
       try {
@@ -281,6 +296,7 @@
       }
       return a[0]
         .replace('<head>', () => `<head><base href="${baseHref}">`)
+        .replace('</head>', () => skin + '</head>')
         .replace('<!--CFG-->', () => `<script>window.CFG=${json}<\/script>`);
     });
   }
@@ -368,12 +384,8 @@
     }
   }
 
-  function createBgmController(bgmEl, { initialEnabled = true, getBgmConfig = null } = {}) {
+  function createBgmController(bgmEl, { initialEnabled = true, getBgmConfig = null, canPlay = () => true } = {}) {
     let bgmOn = Boolean(initialEnabled);
-    const HEADLEN = 22;
-    let FULL = null;
-    let onFull = false;
-    let fullMusicRequested = false;
     let activeMode = 'default';
     let activeCustomUrl = '';
 
@@ -389,12 +401,12 @@
     function syncConfig({ autoPlayIfPlaying = true } = {}) {
       const { mode, url, volume } = readCfg();
       bgmEl.volume = volume;
+      bgmEl.loop = true;
       if (mode === 'custom') {
         if (activeMode !== 'custom' || activeCustomUrl !== url) {
           const wasPlaying = !bgmEl.paused;
           activeMode = 'custom';
           activeCustomUrl = url;
-          onFull = true;
           bgmEl.src = url;
           bgmEl.loop = true;
           if (autoPlayIfPlaying && wasPlaying && bgmOn) {
@@ -407,9 +419,7 @@
           const wasPlaying = !bgmEl.paused;
           activeMode = 'default';
           activeCustomUrl = '';
-          onFull = false;
-          bgmEl.loop = false;
-          bgmEl.src = '/bgm_head.mp3';
+          bgmEl.src = '/bgm.mp3';
           if (autoPlayIfPlaying && wasPlaying && bgmOn) {
             const q = bgmEl.play();
             if (q && q.catch) q.catch(() => {});
@@ -418,71 +428,16 @@
       }
     }
 
+    window.BIRTHDAY_SCHEMA.bindClip(bgmEl, () => getBgmConfig?.() || {});
     syncConfig({ autoPlayIfPlaying: false });
 
     function bgmTry() {
       syncConfig({ autoPlayIfPlaying: false });
-      if (bgmOn && bgmEl.paused) {
+      if (bgmOn && canPlay() && bgmEl.paused) {
         const q = bgmEl.play();
         if (q && q.catch) q.catch(() => {});
       }
     }
-
-    function prepareFullMusic() {
-      if (activeMode !== 'default' || fullMusicRequested || !bgmOn) return;
-      fullMusicRequested = true;
-      fetchRetry('/bgm.mp3', null, 1)
-        .then(r => {
-          if (!r.ok) throw new Error('bgm');
-          return r.blob();
-        })
-        .then(song => {
-          FULL = URL.createObjectURL(song);
-        })
-        .catch(() => {});
-    }
-
-    function toFull(at) {
-      if (activeMode !== 'default' || onFull) return;
-      onFull = true;
-      const wasOn = !bgmEl.paused || at != null;
-      bgmEl.src = FULL || '/bgm.mp3';
-      bgmEl.loop = true;
-      bgmEl.addEventListener('loadedmetadata', function f() {
-        bgmEl.removeEventListener('loadedmetadata', f);
-        try {
-          bgmEl.currentTime = at || 0;
-        } catch {
-          // ignore
-        }
-      }, false);
-      if (wasOn && bgmOn) {
-        const q = bgmEl.play();
-        if (q && q.catch) q.catch(() => {});
-      }
-    }
-
-    bgmEl.addEventListener('timeupdate', () => {
-      if (activeMode !== 'default') return;
-      if (!onFull && bgmEl.currentTime >= 10) prepareFullMusic();
-      if (!onFull && FULL && bgmEl.currentTime > HEADLEN - 0.35) toFull(bgmEl.currentTime);
-    });
-
-    bgmEl.addEventListener('ended', () => {
-      if (activeMode !== 'default' || onFull) return;
-      if (FULL) toFull(HEADLEN);
-      else {
-        try {
-          bgmEl.currentTime = 0;
-        } catch {
-          // ignore
-        }
-        if (bgmOn) {
-          const q = bgmEl.play();
-          if (q && q.catch) q.catch(() => {});
-        }
-      }
-    });
 
     const BGM_EV = ['pointerup', 'touchend', 'click', 'keydown'];
     function hookWindow(w) {
@@ -583,6 +538,22 @@
     }, HARD_SHOW_TIMEOUT);
   }
 
+  function whenInteractive(frame, callback) {
+    function ready() {
+      const doc = frame.contentDocument;
+      if (doc?.URL !== 'about:srcdoc' || doc.readyState === 'loading' || !doc.body?.firstElementChild) return;
+      cancel();
+      callback();
+    }
+    function cancel() {
+      clearInterval(timer);
+      frame.removeEventListener('load', ready);
+    }
+    const timer = setInterval(ready, 30);
+    frame.addEventListener('load', ready);
+    return cancel;
+  }
+
   function Player(el, options = {}) {
     const me = this;
     this.root = el;
@@ -597,6 +568,9 @@
     this.onStepChange = options.onStepChange || null;
     this.onSceneShown = options.onSceneShown || null;
     this.onDone = options.onDone || null;
+    this.quickPreview = Boolean(options.quickPreview);
+    this.pendingFrame = null;
+    this.previewUpdate = 0;
 
     el.innerHTML =
       '<div class="frame">'
@@ -611,6 +585,7 @@
 
     this.frame = el.firstChild;
     this.peek = this.frame.querySelector('.peek');
+    this.loading = this.frame.querySelector('.loading');
     this.wsp = this.frame.querySelector('.wsp');
     this.ttl = this.frame.querySelector('.ttl2');
     this.endc = this.frame.querySelector('.endc');
@@ -630,7 +605,8 @@
     });
 
     window.addEventListener('message', e => {
-      if (!me.live || !e.data || e.source !== me.live.contentWindow) return;
+      if (!me.live || !e.data || e.source !== me.live.contentWindow ||
+          (me.quickPreview && me.loading.classList.contains('is-active'))) return;
       if (e.data.segdone) {
         const last = me.i === me.list.length - 1;
         if (!last) {
@@ -672,8 +648,17 @@
     clearTimeout(this.wt);
   };
 
+  Player.prototype.cancelPending = function () {
+    if (!this.pendingFrame) return;
+    this.pendingFrame.cancel();
+    this.pendingFrame.frame.remove();
+    this.pendingFrame = null;
+  };
+
   Player.prototype.stop = function () {
     this.run++;
+    this.cancelPending();
+    this.loading.classList.remove('is-active');
     this.quiet();
     if (this.pre) {
       this.pre.f.remove();
@@ -690,6 +675,18 @@
     this.go(i || 0);
   };
 
+  Player.prototype.update = async function (seg) {
+    if (this.list[this.i]?.id !== seg.id) {
+      this.play([seg], 0);
+      return;
+    }
+    const run = this.run;
+    const revision = ++this.previewUpdate;
+    const html = await pageFor(seg, this.getState(), this.getMediaRec, false).catch(() => null);
+    const loaded = (this.pendingFrame?.frame || this.live)?.srcdoc;
+    if (html && run === this.run && revision === this.previewUpdate && html !== loaded) this.go(this.i, html);
+  };
+
   Player.prototype.jumpToSegId = function (segId) {
     const idx = this.list.findIndex(s => s.id === segId);
     if (idx >= 0) this.go(idx);
@@ -700,6 +697,7 @@
     const f = document.createElement('iframe');
     f.title = seg.name;
     f.style.opacity = '0';
+    f.style.pointerEvents = 'none';
     f.setAttribute('allow', 'autoplay; fullscreen');
     f.addEventListener('load', () => {
       if (me.onHookWindow) me.onHookWindow(f.contentWindow);
@@ -711,6 +709,8 @@
     const me = this;
     const old = this.live;
     this.live = f;
+    if (this.quickPreview && this.onHookWindow) this.onHookWindow(f.contentWindow);
+    this.loading.classList.remove('is-active');
     f.style.pointerEvents = '';
     f.style.zIndex = '';
     f.style.opacity = '1';
@@ -720,7 +720,7 @@
     } catch {
       // ignore
     }
-    if (old && old !== f) setTimeout(() => old.remove(), 380);
+    if (old && old !== f) old.remove();
     if (seg.h) {
       me.ttl.textContent = seg.h;
       me.t1 = setTimeout(() => {
@@ -766,12 +766,17 @@
     }, 700);
   };
 
-  Player.prototype.go = function (i) {
+  Player.prototype.go = function (i, preparedPage) {
     const me = this;
     const seg = this.list[i];
     const run = ++this.run;
     if (!seg) return;
     this.i = i;
+    if (this.quickPreview) {
+      this.cancelPending();
+      this.loading.classList.add('is-active');
+      if (this.live) this.live.style.pointerEvents = 'none';
+    }
     this.quiet();
     if (this.onStepChange) this.onStepChange(seg, i, this.list);
     const pre = this.pre;
@@ -782,25 +787,30 @@
       return;
     }
     if (pre) pre.f.remove();
-    pageFor(seg, this.getState(), this.getMediaRec, false).then(html => {
+    (preparedPage ? Promise.resolve(preparedPage) : pageFor(seg, this.getState(), this.getMediaRec, false)).then(html => {
       if (run !== me.run) return;
       const f = me.mk(seg);
-      whenReady(f, () => {
+      const showScene = () => {
         if (run !== me.run) {
           f.remove();
           return;
         }
+        me.pendingFrame = null;
         me.show(f, seg);
-      });
+      };
+      if (me.quickPreview) me.pendingFrame = { frame:f, cancel:whenInteractive(f, showScene) };
+      else whenReady(f, showScene);
       f.srcdoc = html;
       me.frame.insertBefore(f, me.peek);
     }).catch(() => {
       if (run !== me.run) return;
       me.tries = (me.tries || 0) + 1;
-      if (me.tries <= 2) {
+      if (!me.quickPreview && me.tries <= 2) {
         setTimeout(() => { if (run === me.run) me.go(i); }, 2000);
       } else {
         me.tries = 0;
+        me.loading.classList.remove('is-active');
+        if (me.live) me.live.style.pointerEvents = '';
         if (me.onError) me.onError('这一关没加载出来，点「重播这一关」再试一次');
       }
     });
@@ -814,6 +824,7 @@
     canvas,
     fetchRetry,
     loadCities,
+    warmScene,
     geoFind,
     proj,
     hav,

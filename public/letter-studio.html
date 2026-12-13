@@ -9,11 +9,13 @@
   <link rel="stylesheet" href="/shared/letter-frame.css">
   <link rel="stylesheet" href="/letter-studio.css">
   <link rel="stylesheet" href="/shared/site-extras.css">
+  <script src="/shared/default-config.js" defer></script>
   <script src="/shared/letter-config.js" defer></script>
   <script src="/shared/letter-player.js" defer></script>
   <script src="/shared/site-extras.js" defer></script>
   <link rel="stylesheet" href="/shared/keepsake.css">
   <script src="/shared/keepsake.js" defer></script>
+  <script src="/shared/studio-delivery-tools.js" defer></script>
   <script src="/letter-studio.js" defer></script>
 </head>
 <body>
@@ -103,12 +105,15 @@
         <a href="/" class="back-home" title="返回宣传主页">← 主页</a>
         <h1>岁岁信笺 · 配置台</h1>
         <span class="saved" id="saved" aria-live="polite">草稿已同步至云端</span>
+        <button class="btn xs" id="retryDraft" type="button" hidden>重试同步</button>
         <span class="pub-quota" id="pubQuota">剩余 2 次发布机会</span>
         <button class="btn xs" id="copyRecoveryCode" type="button" title="换电脑或手机浏览器时，在解锁页输入此接力码即可同步云端草稿继续修改" hidden>接力码：<span id="recoveryCodeText"></span></button>
-        <button class="btn xs" id="reloadDraft" type="button" hidden>刷新同步</button>
+        <button class="btn xs" id="reloadDraft" type="button" hidden>使用云端草稿</button>
+        <button class="btn xs" id="keepDraft" type="button" hidden>保留本机草稿并同步</button>
         <a class="btn xs" id="viewPublished" href="#" target="_blank" rel="noopener" hidden>查看已发布 ↗</a>
         <button class="btn" id="openBgm" type="button">♪ 背景音乐</button>
         <button class="btn" id="music" type="button" aria-pressed="true">音乐：开</button>
+        <button class="btn" id="phone-open" type="button">扫码预览</button>
         <button class="btn pri" id="playAll" type="button">从头预览整站</button>
         <button class="btn pub" id="openPublish" type="button">发布专属网址</button>
       </div>
@@ -150,6 +155,34 @@
   </div>
 
   <!-- PUBLISH MODAL -->
+  <dialog class="publish-modal letter-tool-dialog" id="phone-modal" aria-labelledby="phone-title">
+    <button class="modal-close" type="button" aria-label="关闭预览窗口">×</button>
+    <h2 id="phone-title">手机实时预览</h2>
+    <p>扫码可直接查看已保存的草稿，包括照片和语音。预览跳过定时与口令，不占发布次数，请勿转发。</p>
+    <p id="phone-status" role="status"></p>
+    <img id="phone-qr" width="224" height="224" alt="手机预览二维码" hidden>
+    <div class="tool-buttons">
+      <button type="button" id="phone-start" class="btn pri btn-sm">生成 15 分钟预览码</button>
+      <a href="#" id="phone-link" class="btn ghost btn-sm" target="_blank" rel="noreferrer" hidden>本机打开</a>
+      <button type="button" id="phone-end" class="btn ghost btn-sm" hidden>结束预览</button>
+    </div>
+  </dialog>
+  <dialog class="publish-modal letter-tool-dialog" id="letter-voice-modal" aria-labelledby="letter-voice-title">
+    <button type="button" class="modal-close" aria-label="关闭">×</button>
+    <h2 id="letter-voice-title">语音祝福</h2>
+    <p>录好后可以先试听，也可以上传已有的语音。</p>
+    <div class="row">
+      <button class="btn pri xs" type="button" id="record-voice">开始录音</button>
+      <label class="btn xs">上传语音<input type="file" id="voice-file" accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg" hidden></label>
+      <button id="voice-remove" class="btn xs ghost" type="button" hidden>移除语音</button>
+    </div>
+    <audio id="voice-review" controls preload="none" hidden></audio>
+    <div id="voice-choices" class="row" hidden>
+      <button type="button" class="btn pri xs" id="voice-use">使用这段录音</button>
+      <button type="button" class="btn xs" id="voice-discard">放弃录音</button>
+    </div>
+    <p id="voice-status" role="status"></p>
+  </dialog>
   <dialog id="publish-modal" class="publish-modal" aria-labelledby="publish-modal-title">
     <div class="pm-shell">
       <button type="button" class="modal-close" id="publish-close" aria-label="关闭发布弹窗">×</button>
@@ -160,6 +193,8 @@
       </div>
 
       <form id="publish-form" class="pm-form">
+          <div id="letter-preflight" class="letter-check"></div>
+          <label id="letter-review-ack" hidden><input type="checkbox"> 我已检查以上提示，确认发布当前内容</label>
         <label class="fld">
           <span id="slug-help-label">自定义短链后缀（选填，支持英文字母、数字、短横线）</span>
           <div class="slug-input-box">
@@ -198,7 +233,7 @@
   </dialog>
 
   <input type="file" id="picker" accept="image/*" hidden>
-  <audio id="bgm" src="/bgm_head.mp3" preload="none"></audio>
+  <audio id="bgm" src="/bgm.mp3" preload="none"></audio>
   <div class="toast" id="toast" role="status"></div>
 </body>
 </html>

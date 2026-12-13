@@ -62,6 +62,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 .balloon-progress{display:flex;justify-content:center;gap:12px;align-items:center;font-size:10px;color:#906b76;margin:30px auto 20px}
 .balloon-progress>span:first-child{background:#fff8f2b3;border:1px solid #cfabb5;border-radius:20px;padding:6px 14px;font:italic 16px var(--serif);letter-spacing:1px}
 .balloon-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 40px;max-width:790px;margin:0 auto}
+.balloon-grid.compact{grid-template-columns:repeat(3,1fr);max-width:590px}
 .balloon-slot{height:180px;display:grid;place-items:start center;position:relative}
 .wish-balloon{position:relative;margin-top:8px;width:100px;height:125px;border:1px solid #b67d90;border-radius:50% 50% 47% 47%;background:#d49bad;box-shadow:inset -8px -10px 0 #aa6a7c17;color:#6d3a4d;font:italic 28px var(--serif);animation:float 4s ease-in-out infinite;animation-delay:calc(var(--n)*-.37s);transition:opacity .2s,scale .2s}
 .wish-balloon::before{content:"";position:absolute;width:18px;height:30px;left:18%;top:15%;border-left:3px solid #ffffff7a;border-radius:50%;rotate:25deg}
@@ -154,7 +155,8 @@ dialog h2{font:400 27px/1.6 var(--serif);margin:0 0 20px}#wish-dialog-text{font-
 .film-photo{position:relative;display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer;overflow:hidden}
 .film-photo:focus-visible{outline:2px dashed #f6d48c;outline-offset:2px}
 .film-frame-overlay{position:absolute;inset:0;background:url("/assets/film-frame.png") no-repeat center / 100% 100%;pointer-events:none;z-index:2}
-.film-photo img.film-img{position:absolute;top:calc(14.2% - 1px);left:calc(4.2% - 1px);width:calc(91.6% + 2px);height:calc(74.6% + 2px);object-fit:cover;object-position:center;opacity:0;transition:opacity .3s;pointer-events:none;z-index:1}
+.film-mask{position:absolute;top:calc(14.2% - 1px);left:calc(4.2% - 1px);width:calc(91.6% + 2px);height:calc(74.6% + 2px);overflow:hidden;z-index:1;pointer-events:none}
+.film-photo img.film-img{display:block;width:100%;height:100%;object-fit:cover;object-position:center;opacity:0;transition:opacity .3s;pointer-events:none;z-index:1}
 .film-photo.has-photo img.film-img{opacity:1}
 .film-photo .photo-placeholder{position:absolute;top:15.4%;bottom:15.4%;left:4.2%;right:4.2%;width:91.6%;height:69.2%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;background:#f7f0e6;color:#ad9782;z-index:1}
 .empty-photo-icon{width:32px;height:26px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round}
@@ -222,3 +224,51 @@ dialog h2{font:400 27px/1.6 var(--serif);margin:0 0 20px}#wish-dialog-text{font-
 .site-error-card p:not(.eyebrow){color:var(--muted);line-height:1.8;font-size:14px;margin:0 0 26px}
 .site-error-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.wish-balloon:hover,.button:hover{transform:none;scale:1}.gift-box:hover{rotate:0deg}}
+
+#gift-photo { display:block; max-width:100%; max-height:45dvh; object-fit:contain; margin:0 auto; border:6px solid #fffbf5; box-shadow:0 4px 16px #160c1c26; border-radius:3px; }
+#gift-photo:not([hidden]) + .pickup-code { margin-top:20px; }
+#gift-dialog h2,.gift-pickup-note,.gift-arrival,.section-heading,.section-copy,.finale-content,.film-title { overflow-wrap:anywhere; max-width:100%; min-width:0; }
+.welcome h1 { white-space:normal; overflow-wrap:anywhere; text-wrap:balance; }
+@media(max-width:760px) {
+  .section-copy,.section-heading,.finale-content { width:100%; max-width:32rem; margin-inline:auto; }
+  .balloon-slot { min-width:0; }
+  .wish-balloon { max-width:100%; }
+  .envelope { max-width:100%; }
+}
+
+/* The illustrations stay on their original paper. Text follows each scene's surface. */
+.tinted .primary,.tinted .wax-seal,.tinted .demo-banner-btn { background:var(--accent-fill); color:var(--on-accent); }
+.tinted .name-input,.tinted .demo-banner { background:var(--paper); border-color:var(--line); }
+.tinted .name-input input::placeholder,.tinted .cake-caption { color:var(--muted); }
+.tinted .entry-balloon { background:var(--pink); border-color:var(--line); }
+.tinted :is(.balloon-b,.balloon-f) { background:var(--mint); }
+.tinted :is(.balloon-c,.balloon-d) { background:var(--gold); }
+.tinted .cake-halo { background:radial-gradient(ellipse,color-mix(in srgb,var(--gold) 25%,transparent),transparent 71%); }
+.tinted .envelope-paper,.tinted #photo-dialog .dialog-close { color:#473c38; }
+.tinted .balloon-section { color:var(--balloon-ink); --muted:var(--balloon-muted); --rose:var(--balloon-rose); }
+.tinted :is(.balloon-progress,.balloon-summary,.balloon-keepsake) { color:var(--balloon-muted); }
+.tinted .balloon-progress>span:first-child { background:var(--paper); color:var(--ink); border-color:var(--line); }
+.tinted .balloon-slot .wish-balloon { background:var(--pink); color:var(--on-pink); border-color:#0002; }
+.tinted .balloon-slot:nth-child(4n+2) .wish-balloon { background:var(--gold); color:var(--on-gold); }
+.tinted .balloon-slot:nth-child(4n+3) .wish-balloon { background:var(--mint); color:var(--on-mint); }
+.tinted .balloon-slot:nth-child(4n+4) .wish-balloon { background:var(--accent-fill); color:var(--on-rose); }
+.tinted .gift-section,.tinted .pickup-code { --rose:var(--gift-rose); --ink:var(--gift-ink); --muted:var(--gift-muted); border-color:var(--line); }
+.tinted .gift-body,.tinted .gift-lid { background:var(--mint); border-color:#0003; }
+.tinted .gift-body::after,.tinted .gift-lid i { background:var(--gold); border-color:#0002; }
+.tinted .gift-bow { border-color:var(--gold); }
+.tinted .film-section { background-color:var(--film-bg); background-blend-mode:multiply; }
+.tinted :is(.film-title,.film-card figcaption,.film-hint,.film-controls .text-button) { color:var(--film-ink); }
+.tinted .finale { color:var(--finale-ink); }
+.tinted .finale .eyebrow,.tinted .finale .secret-button { color:var(--finale-rose); }
+.tinted .finale-content>p:not(.eyebrow),.tinted .finale .outline-light { color:var(--finale-muted); }
+.tinted .finale .outline-light { border-color:currentColor; }
+
+#voice-note{border-top:1px solid var(--line);margin-top:24px;padding:20px 0 0;font:15px/1.8 var(--serif);color:var(--rose)}
+#voice-player{width:100%;display:block;margin-top:12px}
+.phone-badge{position:fixed;bottom:10px;left:50%;translate:-50% 0;z-index:100;pointer-events:none;font-size:12px;border-radius:24px;color:#fff;background:#261e31dc;padding:7px 14px;white-space:nowrap}
+.phone-badge.ended{bottom:50%;white-space:normal;text-align:center;width:min(86vw,340px)}
+
+.finale.quiet-finale { min-height:0; padding:54px 20px; }
+.finale.quiet-finale::before { display:none; }
+.finale.quiet-finale h2 { font-size:clamp(30px,5vw,46px); }
+#party-reply-only { padding:28px 20px; }

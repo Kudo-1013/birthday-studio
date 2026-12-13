@@ -30,9 +30,9 @@
     const c = canvas.getContext('2d');
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    const theme = window.BIRTHDAY_SCHEMA?.THEME_PRESETS[config.theme]?.vars;
+    const theme = config.customTheme ? config.customColors : window.BIRTHDAY_SCHEMA?.THEME_PRESETS[config.theme]?.vars;
     const ink = letter ? '#204c54' : '#55303a';
-    const accent = letter ? '#b24236' : theme?.['--rose'] || '#a53650';
+    const accent = letter ? '#b24236' : window.BIRTHDAY_SCHEMA.readableColor('#fff9ed', theme?.['--rose'] || '#a53650');
     const paper = letter ? '#fff6df' : '#fff9ed';
     const gold = '#da9942';
     const rect = (x,y,w,h,color) => {

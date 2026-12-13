@@ -13,6 +13,8 @@
   <script src="/shared/site-extras.js" defer></script>
   <link rel="stylesheet" href="/shared/keepsake.css">
   <script src="/shared/keepsake.js" defer></script>
+  <script src="/shared/studio-delivery-tools.js" defer></script>
+  <script src="/shared/party-editor.js" defer></script>
   <script src="/studio.js" defer></script>
 </head>
 <body>
@@ -109,6 +111,7 @@
       </div>
       <div class="sh-right">
         <a id="open-published-btn" class="btn btn-outline btn-sm" href="#" target="_blank" rel="noopener" hidden>查看已发布网址 ↗</a>
+        <button type="button" class="btn btn-outline btn-sm" id="phone-open">扫码预览</button>
         <button type="button" class="btn btn-ghost btn-sm" id="reset-default-btn">重置示例</button>
         <button type="button" class="btn btn-primary btn-sm" id="open-publish-btn">发布专属网址</button>
       </div>
@@ -116,10 +119,16 @@
 
     <div class="studio-workspace">
       <!-- PANE 1: VERTICAL CHAPTER RAIL -->
+      <label class="mobile-section-picker">
+        <span>配置章节</span>
+        <select id="mobile-section"></select>
+      </label>
+
       <nav class="chapter-rail" id="module-tabs" role="tablist" aria-label="配置模块">
         <div class="rail-section-label">礼书结构</div>
         <button type="button" class="m-tab is-active" data-tab="welcome" data-scroll="welcome" role="tab" aria-selected="true"><span class="m-num tabular">00</span>开场与主题</button>
         <button type="button" class="m-tab" data-tab="bgm" data-scroll="welcome" role="tab" aria-selected="false"><span class="m-num">♪</span>背景音乐 BGM</button>
+        <button type="button" class="m-tab" data-tab="plan" role="tab" aria-selected="false"><span class="m-num">↕</span>派对编排</button>
         <div class="rail-divider" aria-hidden="true"></div>
         <button type="button" class="m-tab" data-tab="cake" data-scroll="cake" role="tab" aria-selected="false"><span class="m-num tabular">01</span>许愿蛋糕</button>
         <button type="button" class="m-tab" data-tab="balloons" data-scroll="balloons" role="tab" aria-selected="false"><span class="m-num tabular">02</span>气球祝福</button>
@@ -134,6 +143,27 @@
       <!-- PANE 2: INSPECTOR FORM -->
       <aside class="inspector-column">
         <div class="editor-scroll" id="editor-scroll">
+          <section class="editor-panel" data-panel="plan">
+            <div class="panel-head"><h2>派对编排</h2><p>开场是祝福页。每个互动都可以关闭，中间四幕也可以调整顺序。</p></div>
+            <div class="plan-bookend">开场欢迎</div>
+            <label class="toggle-row switch-control">
+              <input type="checkbox" data-bind-bool="showCakeSection" aria-controls="cake-fields">
+              <span>开启许愿蛋糕</span>
+            </label>
+
+            <div id="chapter-plan"></div>
+                        <label class="toggle-row switch-control">
+              <input type="checkbox" data-bind-bool="showFireworks" aria-controls="fireworks-fields">
+              <span>开启夜空烟花</span>
+            </label>
+            <label class="toggle-row switch-control">
+              <input type="checkbox" data-bind-bool="showBirthdayCard" aria-controls="party-card-fields">
+              <span>提供生日卡下载</span>
+            </label>
+
+            <button type="button" class="btn btn-outline btn-xs" id="plan-reset">恢复默认顺序</button>
+            <div class="sub-box"><strong>发布前检查</strong><div id="draft-check"></div></div>
+          </section>
           <!-- PANEL 00: WELCOME & THEME -->
           <section class="editor-panel is-active" data-panel="welcome">
             <div class="panel-head">
@@ -144,6 +174,17 @@
             <div class="field-group">
               <label class="field-label">手账纸色方案</label>
               <div class="theme-grid" id="theme-grid"></div>
+              <div class="palette-box">
+                <button type="button" id="palette-toggle" aria-expanded="false" aria-controls="palette-fields">
+                  <span class="palette-dots" aria-hidden="true"></span>自定义调色盘<span id="palette-action">展开</span>
+                </button>
+                <div id="palette-fields" hidden>
+                  <p>点色块选色，或输入六位色值。切换预设后，再打开调色盘可找回上次配色。</p>
+                  <div id="palette-grid"></div>
+                  <p id="palette-hint" role="status"></p>
+                  <button type="button" id="palette-reset" class="btn btn-outline btn-xs"></button>
+                </div>
+              </div>
             </div>
 
             <div class="field-row">
@@ -194,6 +235,11 @@
               <p>默认播放 BoA 的《Only One》，也可上传你们的专属歌曲或粘贴在线音频链接。</p>
             </div>
 
+                        <label class="toggle-row switch-control">
+              <input type="checkbox" data-bind-bool="musicEnabled" aria-controls="party-music-options">
+              <span>播放背景音乐</span>
+            </label>
+            <div id="party-music-options">
             <div class="bgm-modes">
               <label class="radio-card">
                 <input type="radio" name="musicMode" value="only-one">
@@ -225,10 +271,12 @@
                 </label>
                 <span id="bgm-upload-status" class="mini-status">支持 MP3 / M4A / WAV</span>
               </div>
+              <p class="music-tip">查找可免费下载的音乐，可访问 <a href="https://fangpiw.com/" target="_blank" rel="noopener noreferrer">fangpiw.com ↗</a>。请只下载、上传有权使用的音乐。</p>
               <label class="field">
-                <span>音频地址</span>
+                <span>音频地址（可选）</span>
                 <input type="text" data-bind="musicSrc" placeholder="上传后自动填入，或粘贴在线 MP3 URL">
               </label>
+              <p class="music-tip">建议直接上传文件。外链需提供可播放的音频直链，加载可能较慢，链接失效后音乐将无法播放。</p>
               <label class="field">
                 <span>曲目备注名称</span>
                 <input type="text" data-bind="musicTitle" maxlength="80" placeholder="例如：专属生日歌">
@@ -242,8 +290,24 @@
               </label>
               <div id="bgm-player-wrap" class="bgm-player-wrap">
                 <span class="mini-status">试听：</span>
-                <audio id="bgm-preview-audio" controls preload="none"></audio>
+                <audio id="bgm-preview-audio" controls preload="metadata"></audio>
               </div>
+              <div id="music-trim" hidden>
+                <strong>循环片段</strong>
+                <p class="field-tip" id="clip-description">用上方播放器定位，也可以直接输入秒数。结束留空会播到曲尾。</p>
+                <div class="field-row">
+                  <label class="field"><span>开始（秒）</span><input type="number" min="0" max="86400" step="0.1" id="clip-start"></label>
+                  <label class="field"><span>结束（秒）</span><input type="number" min="0" max="86400" step="0.1" id="clip-end" placeholder="曲尾"></label>
+                </div>
+                <div class="tool-buttons">
+                  <button type="button" class="btn btn-outline btn-xs" id="clip-from">从当前开始</button>
+                  <button type="button" class="btn btn-outline btn-xs" id="clip-to">到当前结束</button>
+                  <button type="button" class="btn btn-primary btn-xs" id="clip-play">试听片段</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="clip-reset">整首播放</button>
+                </div>
+                <p class="field-tip" id="clip-status" role="status"></p>
+              </div>
+            </div>
             </div>
           </section>
 
@@ -251,8 +315,13 @@
           <section class="editor-panel" data-panel="cake">
             <div class="panel-head">
               <h2>许愿吹蜡烛</h2>
-              <p>定制许愿引导文案，以及吹灭蜡烛瞬间的惊喜告白语。</p>
+              <p>写下吹灭蜡烛时想对 TA 说的话。</p>
             </div>
+            <label class="toggle-row switch-control">
+              <input type="checkbox" data-bind-bool="showCakeSection" aria-controls="cake-fields">
+              <span>开启许愿蛋糕</span>
+            </label>
+            <div id="cake-fields">
 
             <label class="field">
               <span>章节眉标</span>
@@ -284,107 +353,133 @@
               <span>吹灭蜡烛后的告白语</span>
               <input type="text" data-bind="cakeMessageAfter" maxlength="100" placeholder="以后，每个生日我都陪你过">
             </label>
+            </div>
           </section>
 
           <!-- PANEL 02: BALLOONS -->
           <section class="editor-panel" data-panel="balloons">
             <div class="panel-head">
-              <h2>气球内部祝福</h2>
-              <p>自由编辑每颗气球里藏的话，支持增删数量与勾选彩蛋气球。</p>
+              <h2>气球祝福</h2>
             </div>
+            <label class="toggle-row switch-control">
+              <input type="checkbox" data-bind-bool="showBalloonSection" aria-controls="balloons-fields">
+              <span>
+                <strong>显示「气球祝福」</strong>
+                <small>关闭后寿星会跳过这一幕，已填内容会保留。</small>
+              </span>
+            </label>
+            <div id="balloons-fields">
+              <span class="field-label" id="balloon-count-label">气球数量</span>
+              <div class="segmented-switch balloon-count-options" role="group" aria-labelledby="balloon-count-label" id="balloon-count-options"></div>
+              <p class="field-tip" id="balloon-count-note" aria-live="polite"></p>
 
-            <label class="field">
-              <span>区块主标题</span>
-              <input type="text" data-bind="balloonHeading" maxlength="60">
-            </label>
-            <label class="field">
-              <span>副标题提示（可换行）</span>
-              <textarea rows="2" data-bind="balloonSubtext" maxlength="160"></textarea>
-            </label>
-            <label class="field">
-              <span>全部戳破后的总结语</span>
-              <input type="text" data-bind="balloonDoneText" maxlength="120">
-            </label>
+              <label class="field">
+                <span>区块主标题</span>
+                <input type="text" data-bind="balloonHeading" maxlength="60">
+              </label>
+              <label class="field">
+                <span>气球提示语（可换行）</span>
+                <textarea rows="2" data-bind="balloonSubtext" maxlength="160"></textarea>
+              </label>
+              <label class="field">
+                <span>全部戳破后的总结语</span>
+                <input type="text" data-bind="balloonDoneText" maxlength="120">
+              </label>
 
-            <div class="list-toolbar">
-              <span class="list-count">共 <strong class="tabular" id="wish-total-count">12</strong> 颗气球</span>
-              <div class="list-toolbar-btns">
-                <button type="button" class="btn btn-outline btn-xs" id="add-inspiration-btn">+ 灵感一句</button>
-                <button type="button" class="btn btn-primary btn-xs" id="add-wish-btn">+ 新增气球</button>
-              </div>
+              <p class="sub-box-title" id="wish-total-count"></p>
+              <div id="wishes-list" class="editable-list"></div>
             </div>
-
-            <div id="wishes-list" class="editable-list"></div>
           </section>
 
           <!-- PANEL 03: FILMSTRIP PHOTOS -->
           <section class="editor-panel" data-panel="memories">
             <div class="panel-head">
               <h2>复古胶卷照片</h2>
-              <p>上传回忆合照并写下每格配文，前端会自动压缩成轻体积图，手机浏览流畅。</p>
             </div>
-
-            <label class="field">
-              <span>胶卷区标题</span>
-              <input type="text" data-bind="filmTitle" maxlength="60">
-            </label>
-
             <label class="toggle-row switch-control">
-              <input type="checkbox" data-bind-bool="filmSoundDefault">
+              <input type="checkbox" data-bind-bool="showFilmSection" aria-controls="memories-fields">
               <span>
-                <strong>默认开启胶卷拉动机械音效</strong>
-                <small>拖动胶卷时发出模拟齿轮的轻快声响（访客也可手动静音）。</small>
+                <strong>显示「复古胶卷」</strong>
+                <small>关闭后寿星会跳过这一幕，已填内容会保留。</small>
               </span>
             </label>
+            <div id="memories-fields">
+              <label class="field">
+                <span>胶卷区标题</span>
+                <input type="text" data-bind="filmTitle" maxlength="60">
+              </label>
 
-            <div class="upload-dropzone" id="film-batch-dropzone">
-              <p><strong>批量上传照片</strong>（支持多选，自动填入空白格或追加新格，最多 16 格）</p>
-              <div class="dropzone-actions">
-                <label class="btn btn-primary btn-xs upload-trigger">
-                  <span>选择本地照片</span>
-                  <input type="file" id="film-batch-input" accept="image/*" multiple hidden>
-                </label>
-                <button type="button" class="btn btn-outline btn-xs" id="add-film-slot-btn">+ 添加空白格</button>
-                <button type="button" class="btn btn-ghost btn-xs" id="restore-sample-photos-btn">清空为空白相框</button>
+              <label class="toggle-row switch-control">
+                <input type="checkbox" data-bind-bool="filmSoundDefault">
+                <span>
+                  <strong>默认开启胶卷拉动机械音效</strong>
+                  <small>拖动胶卷时发出模拟齿轮的轻快声响（访客也可手动静音）。</small>
+                </span>
+              </label>
+
+              <div class="upload-dropzone" id="film-batch-dropzone">
+                <p><strong>从本机批量上传照片</strong>（支持多选，自动填入空白格或追加新格，最多 16 格）</p>
+                <div class="dropzone-actions">
+                  <label class="btn btn-primary btn-xs upload-trigger">
+                    <span>选择本地照片</span>
+                    <input type="file" id="film-batch-input" accept="image/*" multiple hidden>
+                  </label>
+                  <button type="button" class="btn btn-outline btn-xs" id="add-film-slot-btn">+ 添加空白格</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="restore-sample-photos-btn">清空为空白相框</button>
+                </div>
+                <p id="film-upload-status" class="mini-status"></p>
               </div>
-              <p id="film-upload-status" class="mini-status"></p>
-            </div>
 
-            <div id="film-list" class="editable-list"></div>
+              <div id="film-list" class="editable-list"></div>
+            </div>
           </section>
 
           <!-- PANEL 04: GIFT BOX -->
           <section class="editor-panel" data-panel="gifts">
             <div class="panel-head">
               <h2>礼盒取件码</h2>
-              <p>有实体礼物时可填入驿站取件码、快递单号或暗号；没有可一键关闭此章。</p>
             </div>
-
             <label class="toggle-row switch-control">
-              <input type="checkbox" data-bind-bool="showGiftSection" id="toggle-gift-section">
+              <input type="checkbox" data-bind-bool="showGiftSection" aria-controls="gifts-fields" id="toggle-gift-section">
               <span>
-                <strong>显示「礼盒取件码」章节</strong>
-                <small>关闭后导航栏与页面正文都会优雅隐藏该模块。</small>
+                <strong>显示「礼盒取件码」</strong>
+                <small>关闭后寿星会跳过这一幕，已填内容会保留。</small>
               </span>
             </label>
-
-            <div id="gift-fields-box" class="sub-box">
-              <label class="field">
-                <span>礼盒上方标题</span>
-                <input type="text" data-bind="giftArrival" maxlength="80">
+            <div id="gifts-fields">
+              <div class="sub-box">
+                <label class="field">
+                  <span>礼盒上方标题</span>
+                  <input type="text" data-bind="giftArrival" maxlength="80">
+                </label>
+                <label class="field">
+                  <span>礼盒下方提示语</span>
+                  <input type="text" data-bind="giftPickupNote" maxlength="120">
+                </label>
+                <label class="field">
+                  <span>拆开弹窗标题（如：取件码 / 快递单号 / 惊喜暗号）</span>
+                  <input type="text" data-bind="giftDialogTitle" maxlength="40">
+                </label>
+                <label class="field">
+                  <span>取件码 / 单号 / 惊喜内容（有照片时可留空）</span>
+                  <textarea rows="3" data-bind="pickupCode" maxlength="300" placeholder="例如：菜鸟驿站 12-3-4028"></textarea>
+                </label>
+              </div>
+              <label class="toggle-row switch-control">
+                <input type="checkbox" data-bind-bool="showGiftPhoto" aria-controls="gift-photo-fields">
+                <span><strong>添加礼物照片</strong><small>拆开礼盒时才显示。关闭后保留草稿里的照片。</small></span>
               </label>
-              <label class="field">
-                <span>礼盒下方提示语</span>
-                <input type="text" data-bind="giftPickupNote" maxlength="120">
-              </label>
-              <label class="field">
-                <span>拆开弹窗标题（如：取件码 / 快递单号 / 惊喜暗号）</span>
-                <input type="text" data-bind="giftDialogTitle" maxlength="40">
-              </label>
-              <label class="field">
-                <span>取件码 / 单号 / 惊喜内容（留空显示「取件码待补充」）</span>
-                <textarea rows="3" data-bind="pickupCode" maxlength="300" placeholder="例如：菜鸟驿站 12-3-4028"></textarea>
-              </label>
+              <div class="upload-dropzone" id="gift-photo-fields" hidden>
+                <img id="gift-preview" alt="礼物照片预览" hidden>
+                <div class="dropzone-actions">
+                  <label class="btn btn-primary btn-xs upload-trigger">
+                    <span id="gift-photo-label">选择本地照片</span>
+                    <input type="file" id="gift-photo-input" accept="image/*" hidden>
+                  </label>
+                  <button type="button" id="gift-photo-remove" class="btn btn-outline btn-xs" hidden>移除照片</button>
+                </div>
+                <p id="gift-photo-status" role="status"></p>
+              </div>
             </div>
           </section>
 
@@ -392,58 +487,80 @@
           <section class="editor-panel" data-panel="letter">
             <div class="panel-head">
               <h2>火漆封口专属来信</h2>
-              <p>支持首行缩进的横格信纸文字排版，也支持上传真实手写信拍照图片。</p>
             </div>
-
-            <div class="field-row">
-              <label class="field">
-                <span>区块主标题</span>
-                <input type="text" data-bind="letterHeading" maxlength="60">
-              </label>
-              <label class="field">
-                <span>信封与信纸称呼</span>
-                <input type="text" data-bind="letterSalutation" maxlength="40" placeholder="亲爱的 {name}：">
-              </label>
-            </div>
-            <p class="field-tip">称呼里写入 <code>{name}</code> 会自动替换成寿星姓名；也可以直接写固定昵称。</p>
-
-            <label class="field">
-              <span>副文案</span>
-              <input type="text" data-bind="letterSubtext" maxlength="120">
+            <label class="toggle-row switch-control">
+              <input type="checkbox" data-bind-bool="showLetterSection" aria-controls="letter-fields">
+              <span>
+                <strong>显示「火漆信」</strong>
+                <small>关闭后寿星会跳过这一幕，已填内容会保留。</small>
+              </span>
             </label>
-
-            <div class="segmented-switch">
-              <button type="button" class="seg-btn is-active" data-letter-mode="text">横格文字信</button>
-              <button type="button" class="seg-btn" data-letter-mode="image">手写信图片</button>
-            </div>
-
-            <div id="letter-text-box">
-              <label class="field">
-                <span>信件正文（换行即分段，最多 80 段、单段 ≤ 5000 字）<em id="letter-char-count" class="char-count tabular">0 / 10000 字</em></span>
-                <textarea rows="12" id="letter-body-textarea" maxlength="10000" placeholder="写下想对 TA 说的话…"></textarea>
-              </label>
-              <p id="letter-limit-error" class="gate-error" role="status" aria-live="polite" hidden></p>
-            </div>
-
-            <div id="letter-image-box" class="sub-box" hidden>
-              <div class="upload-bar">
-                <label class="btn btn-primary btn-xs upload-trigger">
-                  <span>上传手写信图片</span>
-                  <input type="file" id="letter-image-input" accept="image/*" hidden>
+            <div id="letter-fields">
+              <div class="field-row">
+                <label class="field">
+                  <span>区块主标题</span>
+                  <input type="text" data-bind="letterHeading" maxlength="60">
                 </label>
-                <span id="letter-image-status" class="mini-status">建议竖拍高清手写信</span>
+                <label class="field">
+                  <span>信封与信纸称呼</span>
+                  <input type="text" data-bind="letterSalutation" maxlength="40" placeholder="亲爱的 {name}：">
+                </label>
+              </div>
+              <p class="field-tip">称呼里写入 <code>{name}</code> 会自动替换成寿星姓名；也可以直接写固定昵称。</p>
+
+              <label class="field">
+                <span>副文案</span>
+                <input type="text" data-bind="letterSubtext" maxlength="120">
+              </label>
+
+              <div class="segmented-switch">
+                <button type="button" class="seg-btn is-active" data-letter-mode="text">横格文字信</button>
+                <button type="button" class="seg-btn" data-letter-mode="image">手写信图片</button>
+              </div>
+
+              <div id="letter-text-box">
+                <label class="field">
+                  <span>信件正文（换行即分段，最多 80 段、单段 ≤ 5000 字）<em id="letter-char-count" class="char-count tabular">0 / 10000 字</em></span>
+                  <textarea rows="12" id="letter-body-textarea" maxlength="10000" placeholder="写下想对 TA 说的话…"></textarea>
+                </label>
+                <p id="letter-limit-error" class="gate-error" role="status" aria-live="polite" hidden></p>
+              </div>
+
+              <div id="letter-image-box" class="sub-box" hidden>
+                <div class="upload-bar">
+                  <label class="btn btn-primary btn-xs upload-trigger">
+                    <span>上传手写信图片</span>
+                    <input type="file" id="letter-image-input" accept="image/*" hidden>
+                  </label>
+                  <span id="letter-image-status" class="mini-status">建议竖拍高清手写信</span>
+                </div>
+                <label class="field">
+                  <span>手写信图片路径</span>
+                  <input type="text" data-bind="letterImage" placeholder="上传后自动填入，或输入图片链接">
+                </label>
+                <img id="letter-image-preview" class="letter-img-thumb" alt="手写信预览" hidden>
+              </div>
+
+              <div class="sub-box">
+                <strong>语音祝福 · 选填</strong>
+                <p class="field-tip">录一段想对 TA 说的话，最长 90 秒。也可以上传音频，拆信后由 TA 点击播放。</p>
+                <div class="tool-buttons">
+                  <button type="button" class="btn btn-primary btn-xs" id="record-voice">开始录音</button>
+                  <label class="btn btn-outline btn-xs upload-trigger">上传语音<input type="file" id="voice-file" accept="audio/*" hidden></label>
+                  <button id="voice-remove" class="btn btn-ghost btn-xs" type="button" hidden>移除语音</button>
+                </div>
+                <audio id="voice-review" controls preload="none" hidden></audio>
+                <div id="voice-choices" class="tool-buttons" hidden>
+                  <button type="button" class="btn btn-primary btn-xs" id="voice-use">使用这段录音</button>
+                  <button type="button" class="btn btn-outline btn-xs" id="voice-discard">放弃录音</button>
+                </div>
+                <p id="voice-status" class="field-tip" role="status"></p>
               </div>
               <label class="field">
-                <span>手写信图片路径</span>
-                <input type="text" data-bind="letterImage" placeholder="上传后自动填入，或输入图片链接">
+                <span>信末署名（与开场设置同步）</span>
+                <input type="text" data-bind="sender" maxlength="40" placeholder="[你的署名]">
               </label>
-              <img id="letter-image-preview" class="letter-img-thumb" alt="手写信预览" hidden>
             </div>
-
-            <label class="field">
-              <span>信末署名（与开场设置同步）</span>
-              <input type="text" data-bind="sender" maxlength="40" placeholder="[你的署名]">
-            </label>
           </section>
 
           <!-- PANEL 06: FINALE & CARD -->
@@ -452,6 +569,11 @@
               <h2>夜空烟花与贺卡</h2>
               <p>生日卡会印上寿星的名字、你的署名和下方寄语。发布后，保存时可以选择是否附上网址和二维码。</p>
             </div>
+            <label class="toggle-row switch-control">
+              <input type="checkbox" data-bind-bool="showFireworks" aria-controls="fireworks-fields">
+              <span>开启夜空烟花</span>
+            </label>
+            <div id="fireworks-fields">
 
             <label class="field">
               <span>夜空尾声祝福语（可换行）</span>
@@ -470,7 +592,12 @@
               </label>
             </div>
 
-            <div class="sub-box">
+            </div>
+            <label class="toggle-row switch-control">
+              <input type="checkbox" data-bind-bool="showBirthdayCard" aria-controls="party-card-fields">
+              <span>提供生日卡下载</span>
+            </label>
+            <div class="sub-box" id="party-card-fields">
               <p class="sub-box-title">一键导出「生日纪念贺卡」寄语</p>
               <label class="field">
                 <span>卡片寄语第 1 行</span>
@@ -600,6 +727,31 @@
   </div>
 
   <!-- PUBLISH & DELIVERY MODAL -->
+  <dialog class="tool-dialog" id="phone-modal" aria-labelledby="phone-title">
+    <button class="modal-close" type="button" aria-label="关闭预览窗口">×</button>
+    <h2 id="phone-title">手机实时预览</h2>
+    <p>扫码可直接查看已保存的草稿，包括照片和语音。预览跳过定时与口令，不占发布次数，请勿转发。</p>
+    <p id="phone-status" role="status"></p>
+    <img id="phone-qr" width="224" height="224" alt="手机预览二维码" hidden>
+    <div class="tool-buttons">
+      <button type="button" id="phone-start" class="btn btn-primary btn-sm">生成 15 分钟预览码</button>
+      <a href="#" id="phone-link" class="btn btn-outline btn-sm" target="_blank" rel="noreferrer" hidden>本机打开</a>
+      <button type="button" id="phone-end" class="btn btn-outline btn-sm" hidden>结束预览</button>
+    </div>
+  </dialog>
+  <dialog class="tool-dialog" id="crop-modal" aria-labelledby="crop-title">
+    <button class="modal-close" type="button" aria-label="取消裁剪">×</button>
+    <h2 id="crop-title">调整胶卷构图</h2>
+    <p>拖动照片调整位置，放大可以突出人物。点开大图时仍会看到原图。</p>
+    <div class="film-crop"><img id="crop-photo" draggable="false" alt="胶卷取景"></div>
+    <label>放大<input id="crop-zoom" type="range" min="1" max="3" step="0.01"></label>
+    <label>左右<input id="crop-x" type="range" min="0" max="100"></label>
+    <label>上下<input id="crop-y" type="range" min="0" max="100"></label>
+    <div class="tool-buttons">
+      <button id="crop-reset" type="button" class="btn btn-outline btn-sm">恢复居中</button>
+      <button id="crop-apply" type="button" class="btn btn-primary btn-sm">应用构图</button>
+    </div>
+  </dialog>
   <dialog id="publish-modal" class="publish-modal" aria-labelledby="publish-modal-title">
     <div class="pm-shell">
       <button type="button" class="modal-close" id="publish-close" aria-label="关闭发布弹窗">×</button>
@@ -610,6 +762,8 @@
       </div>
 
       <form id="publish-form" class="pm-form">
+        <div id="preflight"></div>
+        <label id="preflight-ack" hidden><input type="checkbox"> 已确认保留以上内容</label>
         <label class="field">
           <span id="slug-help-label">自定义短链后缀（选填，支持英文字母、数字、短横线）</span>
           <div class="slug-input-box">

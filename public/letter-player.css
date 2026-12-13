@@ -143,3 +143,7 @@ html, body {
   text-decoration: none;
   font-size: 14px;
 }
+
+#letter-voice { top: 66px; }
+.phone-badge{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:100;font:13px system-ui;color:#fff;background:#261e31de;border-radius:20px;padding:8px 12px;white-space:nowrap}
+.phone-badge.ended{bottom:50%;white-space:normal;text-align:center}

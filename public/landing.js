@@ -40,6 +40,7 @@
   let activeOrder = null;
   let activeChannel = 'alipay';
   let pollTimer = null;
+  let pollGeneration = 0;
   let alipayRedirectOverlay = null;
   let activeValidToken = '';
   let switchableWechatOrder = null;
@@ -543,6 +544,7 @@
   function showWechatWaitingView(order) {
     $('#checkout-qr-view').hidden = true;
     $('#checkout-waiting-view').hidden = false;
+    $('#waiting-review-status').textContent = '';
     $('#waiting-order-id').textContent = order.orderId;
     $('#waiting-pay-code').textContent = order.payCode;
     $('#modal-pay-code').textContent = order.payCode;
@@ -593,8 +595,9 @@
   }
 
   function stopPolling() {
+    pollGeneration++;
     if (pollTimer) {
-      clearInterval(pollTimer);
+      clearTimeout(pollTimer);
       pollTimer = null;
     }
   }
@@ -609,11 +612,18 @@
     location.href = studioUrl || fallbackUrl;
   }
 
-  function startPollingOrder(orderId) {
+  function startPollingOrder(orderId, manual = false) {
     stopPolling();
-    pollTimer = setInterval(async () => {
+    const generation = pollGeneration;
+    const until = Date.now() + 3 * 60 * 1000;
+    const status = $('#waiting-review-status');
+    let delay = 5000;
+    async function check() {
+      if (generation !== pollGeneration || Date.now() >= until) return;
+      if (document.hidden) { pollTimer = setTimeout(check, delay); return; }
       try {
         const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`);
+        if (generation !== pollGeneration) return;
         if (res.status === 403 || res.status === 404) {
           stopPolling();
           localStorage.removeItem(LAST_WECHAT_ORDER_KEY);
@@ -621,6 +631,7 @@
         }
         if (!res.ok) return;
         const data = await res.json();
+        if (generation !== pollGeneration) return;
         if (data.status === 'paid' && data.accessToken) {
           enterStudioWithToken(data.accessToken, data.studioUrl, data.template);
         } else if (data.status === 'rejected') {
@@ -630,12 +641,28 @@
           $('#checkout-waiting-view').hidden = true;
           $('#checkout-qr-view').hidden = false;
           $('#checkout-status-msg').textContent = data.rejectReason || '未核对到该笔收款，请重试。';
+        } else if (manual) {
+          status.textContent = '商家还在审核，请稍后再查。';
         }
       } catch {
-        // retry next tick
+        if (manual && generation === pollGeneration) status.textContent = '查询失败，请检查网络后重试。';
+      } finally {
+        if (!manual && generation === pollGeneration && Date.now() < until) {
+          delay = Math.min(30000, delay * 1.5);
+          pollTimer = setTimeout(check, delay);
+        }
       }
-    }, 2000);
+    }
+    if (manual) {
+      status.textContent = '正在查询审核进度…';
+      check();
+    }
+    else pollTimer = setTimeout(check, delay);
   }
+
+  $('#check-wechat-review').addEventListener('click', () => {
+    if (activeOrder?.orderId) startPollingOrder(activeOrder.orderId, true);
+  });
 
   function renderSwitchableWechatBanner() {
     const banner = $('#wechat-switch-banner');
@@ -914,11 +941,7 @@
   });
 
   $('#checkout-close').addEventListener('click', () => modal.close());
-  modal.addEventListener('close', () => {
-    if (!localStorage.getItem(LAST_WECHAT_ORDER_KEY)) {
-      stopPolling();
-    }
-  });
+  modal.addEventListener('close', stopPolling);
   modal.addEventListener('click', e => {
     if (e.target === modal) modal.close();
   });
@@ -1066,5 +1089,7 @@
       history.replaceState(null, '', location.pathname);
     }
   });
-  checkExistingToken().then(() => recoverPendingWechatOrder());
+  checkExistingToken().then(() => {
+    if (activeValidToken || localStorage.getItem(LAST_WECHAT_ORDER_KEY)) return recoverPendingWechatOrder();
+  });
 })();

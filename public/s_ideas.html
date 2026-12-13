@@ -981,6 +981,11 @@ function pickArrive(){   /* 网站最后：礼物到了 */
   var t = cap("叮咚——<br>你的礼物到了", W * .58, H * .2, H * .08); t.style.zIndex = 35;
   var k = S.k * 1.15, p = boxGroup(stage, k, W * .3 - 318 * k, H * .98 - 524 * k); p.g.style.zIndex = 33; applyPick(p, S.c);
   p.g.animate([{transform:"translateY(80%)"}, {transform:"translateY(-3%)", offset:.8}, {transform:"none"}], {duration:1200, delay:500, easing:"cubic-bezier(.3,1,.5,1)", fill:"backwards"});
+  if (window.CFG && CFG.giftPhoto) later(function(){
+    var photo = el('img', '', stage); photo.src = CFG.giftPhoto; photo.alt = '给寿星准备的礼物';
+    photo.style.cssText = 'left:' + (W * .08) + 'px;top:' + (H * .20) + 'px;width:' + (W * .33) + 'px;height:' + (H * .54) + 'px;object-fit:contain;background:#fffbf2;border:4px solid #fffbf2;border-radius:9px;box-shadow:0 8px 22px #30201840;z-index:36;';
+    photo.animate([{opacity:0,transform:'rotate(-5deg) translateY(8px)'},{opacity:1,transform:'rotate(-5deg)'}],{duration:400,fill:'both'});
+  }, 1250);
   later(function(){ var c2 = cap("", W * .58, H * .48, H * .06); c2.textContent = "去" + ((window.CFG && CFG.door) || "门口") + "看看？"; c2.style.zIndex = 35; }, 1600);
 }
 

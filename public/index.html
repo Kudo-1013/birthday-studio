@@ -460,9 +460,11 @@
         <div id="checkout-waiting-view" class="waiting-view" hidden>
           <div class="waiting-spinner" aria-hidden="true"></div>
           <h3>正在等待商家确认收款</h3>
-          <p>确认后将自动跳转进入配置台（订单备注码：<code id="waiting-pay-code"></code>）。</p>
+          <p>将短时自动检查，也可以手动查询（订单备注码：<code id="waiting-pay-code"></code>）。</p>
           <span id="waiting-order-id" hidden></span>
+          <p id="waiting-review-status" role="status"></p>
           <div class="waiting-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="check-wechat-review">查询审核进度</button>
             <button type="button" class="btn btn-outline btn-sm" id="back-to-qr-btn">返回收款码</button>
           </div>
         </div>

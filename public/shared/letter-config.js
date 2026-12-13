@@ -1,21 +1,21 @@
 (function (root, factory) {
-  const mod = factory();
+  const mod = factory(typeof module === 'object' && module.exports ? require('./default-config') : root.BIRTHDAY_SCHEMA);
   if (typeof module === 'object' && module.exports) {
     module.exports = mod;
   }
   if (root) {
     root.LetterConfig = mod;
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (palette) {
   'use strict';
 
   const SEGS = [
-    { id: 'open', name: '拆礼物 · 许愿', file: 's_open.html' },
-    { id: 'pola', name: '拍立得 · 插蛋糕', file: 's_ideas.html', tab: 'combo', h: '今天的寿星。', en: '给寿星拍一张', wp: 'bl' },
-    { id: 'film', name: '拉胶卷', file: 's_film.html', en: '拉开我们的胶卷' },
+    { id: 'open', name: '拆礼物 · 许愿', file: 's_open.html', opt: true },
+    { id: 'pola', name: '拍立得 · 插蛋糕', file: 's_ideas.html', opt: true, tab: 'combo', h: '今天的寿星。', en: '给寿星拍一张', wp: 'bl' },
+    { id: 'film', name: '拉胶卷', file: 's_film.html', opt: true, en: '拉开我们的胶卷' },
     { id: 'trip', name: '旅行地图', file: 's_trip.html', opt: true, en: '下一卷，去更远的地方拍' },
-    { id: 'wish', name: '刮刮乐', file: 's_luck.html', tab: 'ticket', h: '先刮三张好运。', en: '先给以后刮个好运' },
-    { id: 'coupon', name: '老虎机抽券', file: 's_luck.html', tab: 'coupon', h: '寿星专属券，拉一下就有。', en: '再领几张寿星专属券' },
+    { id: 'wish', name: '刮刮乐', file: 's_luck.html', tab: 'ticket', opt: true, h: '刮开三份好运。', en: '给新的一岁刮个好运' },
+    { id: 'coupon', name: '老虎机抽券', file: 's_luck.html', tab: 'coupon', opt: true, h: '寿星专属券，拉一下就有。', en: '领几张寿星专属券' },
     { id: 'kids', name: '我们的合影', file: 's_ideas.html', tab: 'kids', opt: true, h: '一个你，一个我。', en: '再翻翻，我们的合影' },
     { id: 'cake', name: '拼贴蛋糕', file: 's_cake.html', opt: true, en: '最后，给你拼一个蛋糕' },
     { id: 'gift', name: '礼物到了', file: 's_ideas.html', tab: 'arrive', opt: true, en: '叮咚——有人按门铃' }
@@ -50,7 +50,7 @@
 
   const UPLOAD_URL_RE = /^\/uploads\/[a-z0-9_-]{4,40}\/[a-zA-Z0-9._-]{4,100}$/;
 
-  const ALLOWED_MEDIA_KEYS = new Set(['cover', 'pola', 'kidL', 'kidR']);
+  const ALLOWED_MEDIA_KEYS = new Set(['cover', 'pola', 'kidL', 'kidR', 'gift']);
   for (let i = 0; i < 10; i++) ALLOWED_MEDIA_KEYS.add(`film${i}`);
   for (let i = 0; i < 8; i++) {
     for (let j = 0; j < 3; j++) {
@@ -58,10 +58,44 @@
     }
   }
 
+  function normalizeSegmentSwitches(rawOn = {}) {
+    const on = {};
+    for (const seg of SEGS) {
+      if (seg.opt) on[seg.id] = rawOn[seg.id] !== false;
+    }
+    return on;
+  }
+
+  const MOVABLE = SEGS.slice(1).map(seg => seg.id);
+  function chapterOrder(order) {
+    const selected = Array.isArray(order) ? order.filter(id => MOVABLE.includes(id)) : [];
+    return [...new Set([...selected, ...MOVABLE])];
+  }
+  function orderedScenes(config) {
+    return [SEGS[0], ...chapterOrder(config?.chapterOrder).map(id => SEGS.find(seg => seg.id === id))];
+  }
+  const GREETING = { id: 'greeting', name: '生日祝福', file: 's_greeting.html' };
+  function sceneEnabled(seg, config) {
+    return !seg?.opt || config?.on?.[seg.id] !== false;
+  }
+  function playbackScenes(config) {
+    const active = orderedScenes(config).filter(seg => sceneEnabled(seg, config));
+    return active.length ? active : [GREETING];
+  }
+  function sceneColors(config) {
+    if (!config?.theme || config.theme === 'original') return null;
+    return palette.paletteFor(config.theme, config.customColors);
+  }
+
   function createDefaultLetterConfig() {
     return {
       age: 21,
-      on: { trip: true, kids: true, cake: true, gift: true },
+      theme: 'original', customColors: null,
+      chapterOrder: chapterOrder(),
+      voiceSrc: '',
+      musicEnabled: true,
+      showBirthdayCard: true,
+      on: normalizeSegmentSwitches(),
       film: ['', '', ''],
       tripMap: 'world',
       home: '',
@@ -135,7 +169,13 @@
     const title = cleanText(src.title, 80);
     const parsedVol = Number(src.volume);
     const volume = Number.isFinite(parsedVol) ? Math.max(0.1, Math.min(1, Number(parsedVol.toFixed(2)))) : 0.25;
-    return { mode, url, title, volume };
+    const seconds = value => Math.min(86400, Math.max(0, Number(value) || 0));
+    const musicStart = seconds(src.musicStart);
+    const end = seconds(src.musicEnd);
+    const bgm = { mode, url, title, volume };
+    if (musicStart > 0) bgm.musicStart = musicStart;
+    if (end > musicStart) bgm.musicEnd = end;
+    return bgm;
   }
 
   function normalizeEyes(rawEyes) {
@@ -183,12 +223,7 @@
     const age = Number.isFinite(parsedAge) ? Math.max(1, Math.min(120, parsedAge)) : def.age;
 
     const rawOn = src.on && typeof src.on === 'object' ? src.on : {};
-    const on = {
-      trip: rawOn.trip !== false,
-      kids: rawOn.kids !== false,
-      cake: rawOn.cake !== false,
-      gift: rawOn.gift !== false
-    };
+    const on = normalizeSegmentSwitches(rawOn);
 
     const rawFilm = Array.isArray(src.film) ? src.film : def.film;
     const film = rawFilm.slice(0, 10).map(item => cleanText(item, 50));
@@ -238,8 +273,16 @@
     const bgm = normalizeBgm(src.bgm);
     const access = normalizeAccess(src.access);
 
+    const theme = Object.hasOwn(palette.THEME_PRESETS, src.theme) ? src.theme : 'original';
     return {
       age,
+      theme,
+      customColors: src.customColors && theme !== 'original' ? palette.paletteFor(theme, src.customColors) : null,
+      chapterOrder: chapterOrder(src.chapterOrder),
+      musicEnabled: src.musicEnabled !== false,
+      showBirthdayCard: src.showBirthdayCard !== false,
+      voiceSrc: typeof src.voiceSrc === 'string' && /\.(?:mp3|m4a|aac|wav|ogg|webm)$/i.test(src.voiceSrc)
+        ? normalizeUploadUrl(src.voiceSrc) : '',
       on,
       film,
       tripMap,
@@ -284,6 +327,11 @@
 
   return {
     SEGS,
+    chapterOrder,
+    orderedScenes,
+    sceneEnabled,
+    playbackScenes,
+    sceneColors,
     DEF,
     TRIP_DEFAULTS: { DEFT, FALL, TRIPMAX },
     DEFAULT_LETTER_CONFIG,

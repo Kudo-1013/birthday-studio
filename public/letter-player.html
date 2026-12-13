@@ -6,14 +6,16 @@
   <title>岁岁信笺</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231d1d1f'/%3E%3Cpath d='M11 25h18v6H11zM14 18h12v7H14z' fill='%23ffffff'/%3E%3Cpath d='M20 10v8' stroke='%23e8b7c3' stroke-width='2.6'/%3E%3Cellipse cx='20' cy='8' rx='2' ry='3.5' fill='%23f5c878'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/assets/fonts/lc.css">
-  <link rel="stylesheet" href="/shared/letter-frame.css?v=20261212">
-  <link rel="stylesheet" href="/letter-player.css?v=20261212">
-  <link rel="stylesheet" href="/shared/site-extras.css?v=20261212">
-  <script src="/shared/letter-config.js?v=20261212" defer></script>
-  <script src="/shared/letter-player.js?v=20261212" defer></script>
-  <script src="/shared/site-extras.js?v=20261212" defer></script>
+  <link rel="stylesheet" href="/shared/letter-frame.css?v=letter-tools">
+  <link rel="stylesheet" href="/letter-player.css?v=letter-tools">
+  <link rel="stylesheet" href="/shared/site-extras.css?v=letter-tools">
+  <script src="/shared/default-config.js" defer></script>
+  <script src="/shared/letter-config.js?v=letter-tools" defer></script>
+  <script src="/shared/letter-player.js?v=letter-tools" defer></script>
+  <script src="/shared/site-extras.js?v=letter-tools" defer></script>
   <link rel="stylesheet" href="/shared/keepsake.css">
   <script src="/shared/keepsake.js" defer></script>
+  <script src="/shared/phone-preview.js" defer></script>
 </head>
 <body>
   <main class="theater" id="theater">
@@ -33,7 +35,9 @@
     </div>
   </section>
 
-  <audio id="bgm" src="/bgm_head.mp3" preload="none"></audio>
+  <button type="button" class="hud-bgm" id="letter-voice" hidden>听语音祝福</button>
+  <audio id="letter-voice-audio" preload="none" hidden></audio>
+  <audio id="bgm" src="/bgm.mp3" preload="none"></audio>
 
   <script>
     async function bootLetterPlayer() {
@@ -43,6 +47,7 @@
       const LP = window.LetterPlayer;
       if (!LC || !LP) return;
       const params = new URLSearchParams(window.location.search);
+      const isPhonePreview = params.get('phone') === '1';
       const isEmbedPreview = params.get('preview') === '1';
 
       if (isEmbedPreview) {
@@ -76,9 +81,29 @@
       const bgmEl = document.getElementById('bgm');
       const bgmCtrl = LP.createBgmController(bgmEl, {
         initialEnabled: !isEmbedPreview,
-        getBgmConfig: () => activeConfig.bgm
+        getBgmConfig: () => activeConfig.bgm,
+        canPlay: () => activeConfig.musicEnabled && voiceAudio.paused
       });
       const bgmBtn = document.getElementById('bgm-toggle');
+      const voiceButton = document.getElementById('letter-voice');
+      const voiceAudio = document.getElementById('letter-voice-audio');
+      let resumeBgm = false;
+      voiceButton.onclick = async () => {
+        if (!voiceAudio.paused) { voiceAudio.pause(); return; }
+        resumeBgm = !bgmEl.paused;
+        bgmCtrl.pause();
+        try { await voiceAudio.play(); } catch {
+          if (resumeBgm) bgmCtrl.tryStart();
+          resumeBgm=false;
+          voiceButton.textContent='语音加载失败，点此重试';
+        }
+      };
+      voiceAudio.onplay = () => { voiceButton.textContent='暂停语音'; };
+      voiceAudio.onpause = voiceAudio.onended = () => {
+        voiceButton.textContent='听语音祝福';
+        if (resumeBgm) bgmCtrl.tryStart();
+        resumeBgm=false;
+      };
       const replyTrigger = document.getElementById('letter-reply-trigger');
 
       function updateBgmBtn() {
@@ -98,7 +123,7 @@
         const H = window.innerHeight || (theater && theater.clientHeight) || document.documentElement.clientHeight || 720;
         const box = document.getElementById('stage-box');
         if (!box || W <= 0 || H <= 0) return;
-        const rot = H > W;
+        const rot = H > W && activeList[0]?.id !== 'greeting';
         const w = rot ? Math.min(H, (W * 16) / 9) : Math.min(W, (H * 16) / 9);
         const hh = (w * 9) / 16;
         box.style.width = w + 'px';
@@ -144,7 +169,8 @@
         activeUnlockToken = unlockToken || activeUnlockToken || '';
         activeConfig = LC.normalizeLetterConfig(siteData && siteData.config ? siteData.config : LC.DEFAULT_LETTER_CONFIG);
         bgmCtrl.syncConfig({ autoPlayIfPlaying: false });
-        bgmBtn.hidden = false;
+        bgmBtn.hidden = !activeConfig.musicEnabled;
+        if (!activeConfig.musicEnabled) bgmCtrl.pause();
         updateBgmBtn();
 
         if (!isDemo) {
@@ -168,10 +194,17 @@
           };
         }
 
-        activeList = LC.SEGS.filter(s => !s.opt || (activeConfig.on && activeConfig.on[s.id] !== false));
-        if (!activeList.length) activeList = [LC.SEGS[0]];
+        activeList = LC.playbackScenes(activeConfig);
+        fitStage();
 
+        voiceButton.hidden = !activeConfig.voiceSrc || isEmbedPreview;
+        if (activeConfig.voiceSrc && voiceAudio.getAttribute('src') !== activeConfig.voiceSrc) voiceAudio.src=activeConfig.voiceSrc;
         const cardButton = document.getElementById('letter-card');
+        if (player) {
+          const previous = player.list[player.i]?.id;
+          player.play(activeList, Math.max(0,activeList.findIndex(seg=>seg.id===previous)));
+          return;
+        }
         cardButton.onclick = () => window.BirthdayCard.open('letter', activeConfig, isDemo || isEmbedPreview ? {} : {
           publishedUrl: siteData.publishedUrl,
           qrDataUrl: siteData.qrDataUrl,
@@ -193,7 +226,7 @@
           onHookWindow: w => bgmCtrl.hookWindow(w),
           onStepChange: seg => {
             renderDemoDock(seg.id);
-            cardButton.hidden = seg.id !== activeList[activeList.length - 1].id;
+            cardButton.hidden = !activeConfig.showBirthdayCard || isPhonePreview || seg.id !== activeList[activeList.length - 1].id;
           },
           onSceneShown: () => notifyParentReady(),
           onError: msg => showError('互动页面加载失败', msg || '网络连接波动，请刷新重试。'),
@@ -208,7 +241,7 @@
           ['pointerup', 'touchend', 'click'].forEach(ev => {
             window.addEventListener(ev, () => {
               LP.acUnlock();
-              bgmCtrl.tryStart();
+              if (voiceAudio.paused) bgmCtrl.tryStart();
             }, { passive: true });
           });
         }
@@ -220,6 +253,15 @@
         notifyParentReady();
       }
 
+      if (isPhonePreview) {
+        window.startPhonePreview({
+          template:'letter',
+          apply(config, template) { if(template !== 'letter') throw new Error('预览模板不匹配'); startPlayback({config}, ''); },
+          visibility(on) { document.getElementById('theater').hidden=!on; if(!on) { dockEl.hidden=true; bgmBtn.hidden=true; voiceButton.hidden=true; } },
+          stop() { player?.stop(); resumeBgm=false; voiceAudio.pause(); bgmCtrl.pause(); }
+        });
+        return;
+      }
       try {
         const res = await fetch('/api/sites/' + encodeURIComponent(slug), { cache: 'no-store' });
         const data = await res.json();

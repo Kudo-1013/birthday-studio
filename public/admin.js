@@ -6,7 +6,7 @@
   const ADMIN_TOKEN_KEY = 'birthday_studio_admin_token';
 
   let adminToken = localStorage.getItem(ADMIN_TOKEN_KEY) || '';
-  let refreshTimer = null;
+
   let activeOrderFilter = 'all';
   let latestOrders = [];
   let activeFeedbackFilter = 'all';
@@ -70,7 +70,6 @@
   }
 
   function showLogin() {
-    clearInterval(refreshTimer);
     $('#admin-app').hidden = true;
     $('#login-view').hidden = false;
     refreshAdminAuthMode();
@@ -150,7 +149,6 @@
       $('#admin-password-confirm').value = '';
       showDashboard();
       await loadDashboard();
-      startAutoRefresh();
     } catch (err) {
       $('#login-error').textContent = err.message;
     } finally {
@@ -852,9 +850,8 @@
     });
   }
 
-  let initialSettingsLoaded = false;
 
-  async function loadDashboard(isSilentPoll = false) {
+  async function loadDashboard() {
     try {
       const data = await api('/api/admin/dashboard');
       const m = data.metrics;
@@ -886,10 +883,7 @@
       }
 
       renderAlipayStatus(data.alipayOnline);
-      if (!isSilentPoll || !initialSettingsLoaded) {
-        renderSettings(data.settings);
-        initialSettingsLoaded = true;
-      }
+      renderSettings(data.settings);
       renderOrders(data.orders);
       renderCodes(data.redeemCodes);
       renderSites(data.sites);
@@ -897,13 +891,6 @@
     } catch {
       // handled by api()
     }
-  }
-
-  function startAutoRefresh() {
-    clearInterval(refreshTimer);
-    refreshTimer = setInterval(() => {
-      if (!document.hidden && adminToken) loadDashboard(true);
-    }, 5000);
   }
 
   // ==================== UPLOAD QR CODES ====================
@@ -1004,7 +991,6 @@
     try {
       showDashboard();
       await loadDashboard();
-      startAutoRefresh();
     } catch {
       showLogin();
     }

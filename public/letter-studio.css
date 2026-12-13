@@ -572,7 +572,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, .tile:focus-v
 }
 @media (min-width: 1100px) {
   .app {
-    max-width: none;
+    max-width: 1540px;
   }
   .work {
     grid-template-columns: minmax(0, 1fr) clamp(310px, 24vw, 390px);
@@ -583,7 +583,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, .tile:focus-v
   .panel {
     position: sticky;
     top: 12px;
-    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 86px);
     overflow-y: auto;
     overscroll-behavior: contain;
     padding-right: 4px;
@@ -921,3 +921,31 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, .tile:focus-v
 
 .top h1,.gate-card h1 {font-family:Georgia,"Noto Serif SC","Songti SC",serif;color:var(--accent)}
 .gate-card .gate-lock-icon {font-size:0;width:112px;height:72px;border-radius:0;background:center/contain no-repeat url(/assets/travel-map/plane.webp)}
+
+*,*::before,*::after { box-sizing: border-box; }
+.top h1,.back-home { white-space: nowrap; }
+.steps { min-width: 0; }
+.panel,.card { overflow-wrap: anywhere; }
+@media (max-width: 899px) {
+  .top { gap: 7px; }
+  .top .saved { max-width: 100%; flex-basis: 100%; }
+  .stagecol { position: static; }
+  #openBgm { display: none; }
+  .foot .btn { min-width: 0; max-width: 45%; }
+  .pvbar .note { margin-left: 0; }
+}
+
+.letter-tool-dialog { padding: 24px; }
+.letter-tool-dialog h2 { margin: 0 38px 12px 0; }
+.letter-tool-dialog audio { display: block; width: 100%; margin: 12px 0; }
+.letter-tool-dialog #phone-qr { display: block; margin: 12px auto; max-width: 100%; height: auto; }
+.letter-tool-dialog .tool-buttons,.letter-colors { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.letter-tool-panel { border:1px solid var(--line); border-radius:10px; padding:10px; }
+.letter-tool-panel summary { margin-block-end:6px; cursor:pointer; }
+.letter-tool-panel select { width:100%; padding:7px; font:inherit; color:var(--fg); background:var(--field); border:1px solid var(--line); border-radius:7px; }
+.letter-colors label { display:flex; gap:6px; align-items:center; font-size:13px; margin-top:8px; }
+.letter-order,.letter-check { display:grid; gap:6px; }
+.letter-order .row { align-items:center; border-bottom:1px solid var(--line); padding:4px 0; }
+.letter-order .row button:first-child { margin-inline-end:auto; text-align:left; }
+.letter-check button { justify-content:flex-start; text-align:left; }
+.letter-check p { margin:0; color:var(--soft); font-size:13px; }

@@ -162,6 +162,15 @@
   font-size: 13px;
   z-index: 1;
 }
+.frame .loading.is-active {
+  inset: auto 10px 10px auto;
+  z-index: 12;
+  margin: 0;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #fff8ed;
+  pointer-events: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .frame iframe, .frame .wsp, .frame .ttl2, .frame .endc {
     transition: none;

@@ -13,6 +13,7 @@
   <script src="/shared/site-extras.js" defer></script>
   <link rel="stylesheet" href="/shared/keepsake.css">
   <script src="/shared/keepsake.js" defer></script>
+  <script src="/shared/phone-preview.js" defer></script>
   <script src="/party.js" defer></script>
 </head>
 <body>
@@ -44,6 +45,9 @@
       <path d="M142 137c9 15 21 7 26 18s17 13 22-2 20-6 26 5 17 7 21-5 20-5 24 3 22 8 25-5 8-5 12-14c-42 18-113 22-156 0Z" fill="#fff8ee"/>
       <g fill="#b95165"><circle cx="118" cy="251" r="8"/><circle cx="170" cy="271" r="8"/><circle cx="223" cy="278" r="8"/><circle cx="276" cy="271" r="8"/><circle cx="324" cy="251" r="8"/></g>
       <g fill="#b95165"><circle cx="155" cy="188" r="7"/><circle cx="201" cy="202" r="7"/><circle cx="248" cy="200" r="7"/><circle cx="289" cy="185" r="7"/></g>
+      <use href="#cake-candles"/>
+    </symbol>
+    <g id="cake-candles">
       <g stroke="#f8f0df" stroke-width="2">
         <path d="M163 91v42h8V91Z" fill="#bd7588"/><path d="M189 78v62h8V78Z" fill="#ddbc77"/>
         <path d="M216 72v71h8V72Z" fill="#bd7588"/><path d="M243 78v62h8V78Z" fill="#ddbc77"/><path d="M269 91v42h8V91Z" fill="#bd7588"/>
@@ -55,7 +59,7 @@
         <path class="flame" d="M247 72c-16-8-4-20 0-28 2 11 15 20 0 28Z"/>
         <path class="flame" d="M273 85c-16-8-4-20 0-28 2 11 15 20 0 28Z"/>
       </g>
-    </symbol>
+    </g>
   </defs></svg>
 
   <section id="site-error-screen" class="site-error-screen" hidden aria-live="polite">
@@ -102,8 +106,8 @@
       <nav class="journey-nav" aria-label="生日派对导航">
         <a href="#cake">许愿</a><span>·</span>
         <a href="#balloons">祝福</a><span>·</span>
-        <a href="#memories">胶卷</a><span class="nav-gift-sep">·</span>
-        <a href="#gifts" class="nav-gift-link">礼物</a><span>·</span>
+        <a href="#memories">胶卷</a><span>·</span>
+        <a href="#gifts">礼物</a><span>·</span>
         <a href="#letter">来信</a><span>·</span>
         <a href="#finale">烟花</a>
       </nav>
@@ -135,7 +139,7 @@
         <div class="section-heading">
           <p class="eyebrow" id="balloon-eyebrow">02 / LITTLE GOOD WISHES</p>
           <h2 id="balloon-heading">把祝福，轻轻戳开。</h2>
-          <p id="balloon-subtext">每颗气球都藏着一句话。<br class="mobile-only">偷偷告诉你，有两颗，还偷偷藏了彩蛋。</p>
+          <p id="balloon-subtext">每颗气球都藏着一句话。</p>
         </div>
         <div class="balloon-progress">
           <span id="balloon-count">0 / 12</span>
@@ -230,6 +234,7 @@
         </div>
         <button class="secret-button" data-secret="finale" aria-label="烟花区隐藏彩蛋" type="button">?</button>
       </section>
+      <section id="party-reply-only" class="section" hidden aria-label="寿星回信"></section>
     </div>
   </main>
 
@@ -261,6 +266,9 @@
       <h2 id="letter-title">亲爱的你</h2>
       <div id="letter-text"></div>
       <img id="letter-image" alt="亲手写给你的生日祝福信" hidden>
+      <div id="voice-note" hidden><strong>还有几句话，想亲口说给你听。</strong>
+        <audio id="voice-player" aria-label="语音祝福" controls preload="none"></audio>
+      </div>
       <p class="letter-signature" id="letter-signature" hidden></p>
     </article>
   </dialog>
@@ -268,6 +276,7 @@
   <dialog id="gift-dialog" aria-labelledby="pickup-title">
     <button class="dialog-close" type="button" aria-label="关闭取件码">×</button>
     <h2 id="pickup-title">取件码</h2>
+    <img id="gift-photo" alt="送给你的礼物" hidden>
     <p id="pickup-code" class="pickup-code">取件码待补充</p>
   </dialog>
 

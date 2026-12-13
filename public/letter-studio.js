@@ -12,6 +12,7 @@
   const TAB_ID = 'tab_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
   const STEPS = [
     ...SEGS,
+    { id: 'plan', name: '编排与检查', isPlan: true, isMeta: true },
     { id: 'bgm', name: '♪ 背景音乐', isBgm: true, isMeta: true },
     { id: 'access', name: '🔒 仪式与回信', isAccess: true, isMeta: true }
   ];
@@ -318,7 +319,7 @@
         const prefix = accessToken + ':';
         const tx = db.transaction('img');
         const st = tx.objectStore('img');
-        const rq = st.openCursor();
+        const rq = st.openCursor(IDBKeyRange.bound(prefix, prefix + "\uffff"));
         rq.onsuccess = () => {
           const c = rq.result;
           if (c) {
@@ -353,11 +354,13 @@
   }
 
   function getMediaRec(key) {
+    const local = IMG[key];
+    if (local?.pendingUpload) return { out: local.out, o: local.o, eo: local.eo };
     const cloud = state.media && state.media[key];
     if (cloud && cloud.url) {
-      return { out: cloud.url, o: cloud.o, eo: cloud.eo };
+      const out = local?.out === cloud.url && local.preview ? local.preview : cloud.url;
+      return { out, o: cloud.o, eo: cloud.eo };
     }
-    const local = IMG[key];
     if (local && local.out) {
       return { out: local.out, o: local.o, eo: local.eo };
     }
@@ -366,87 +369,143 @@
 
   // ==================== Cloud Draft Save ====================
   let saveT = 0;
-  let savingInFlight = false;
-  let pendingSave = false;
+  let saveRequest = null;
+  let localDraft = null;
+  let draftConflict = false;
+  const backupKey = () => 'birthday_letter_unsynced:' + accessToken;
 
   function setSavedBadge(text, isError = false) {
     const el = $('saved');
     el.textContent = text;
     el.classList.toggle('is-error', Boolean(isError));
+    $('retryDraft').hidden = !isError || draftConflict;
   }
 
-  async function flushDraftSave() {
-    if (!accessToken || isLocked()) return;
-    if (savingInFlight) {
-      pendingSave = true;
-      return;
-    }
-    savingInFlight = true;
-    setSavedBadge('正在保存至云端…');
+  function writeBackup() {
     try {
-      const nextClientVer = Math.max(draftVersion, clientVersion) + 1;
-      clientVersion = nextClientVer;
-      const res = await fetch('/api/studio/draft', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-access-token': accessToken
-        },
-        body: JSON.stringify({
-          config: state,
-          baseDraftVersion: draftVersion,
-          clientVersion: nextClientVer,
-          tabId: TAB_ID
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 409 && data.code === 'STALE_DRAFT') {
-        setSavedBadge('检测到其他标签页有更新，请刷新同步', true);
-        $('reloadDraft').hidden = false;
-        return;
+      if (localDraft) localStorage.setItem(backupKey(), JSON.stringify(localDraft));
+      else if (JSON.parse(localStorage.getItem(backupKey()) || 'null')?.owner === TAB_ID) {
+        localStorage.removeItem(backupKey());
       }
-      if (res.status === 403 && data.code === 'BROWSER_MISMATCH') {
-        setSavedBadge('已在其他浏览器接管编辑，切回请重输激活码或接力码', true);
-        toast('该配置台已在其他浏览器接管，请重新输入激活码或接力码切回');
-        return;
-      }
-      if (!res.ok) {
-        throw new Error(data.error || '草稿同步失败');
-      }
-      if (typeof data.draftVersion === 'number') {
-        draftVersion = data.draftVersion;
-      }
-      $('reloadDraft').hidden = true;
-      setSavedBadge('已同步至云端 ✓');
-    } catch (err) {
-      setSavedBadge(err.message || '保存失败，请检查网络', true);
-    } finally {
-      savingInFlight = false;
-      if (pendingSave) {
-        pendingSave = false;
-        flushDraftSave();
-      }
+      return true;
+    } catch {
+      return false;
     }
+  }
+
+  function showConflict() {
+    draftConflict = true;
+    $('reloadDraft').hidden = false;
+    $('keepDraft').hidden = false;
+    setSavedBadge('云端有更新 · 请选择保留哪个草稿', true);
+  }
+
+  function queueDraftSave() {
+    clearTimeout(saveT);
+    if (!draftConflict) saveT = setTimeout(flushDraftSave, 2400);
+  }
+
+  async function flushDraftSave({ keepalive = false, drain = false } = {}) {
+    clearTimeout(saveT);
+    if (!accessToken || isLocked() || !localDraft || draftConflict || navigator.onLine === false) return;
+    if (saveRequest) {
+      const ok = await saveRequest;
+      if (ok && drain && localDraft) return flushDraftSave({ drain });
+      return ok;
+    }
+    const sending = localDraft;
+    const nextClientVer = Math.max(draftVersion, clientVersion) + 1;
+    const body = JSON.stringify({
+      config: sending.config, baseDraftVersion: draftVersion, clientVersion: nextClientVer, tabId: TAB_ID
+    });
+    if (keepalive && new Blob([body]).size > 60000) return;
+    clientVersion = nextClientVer;
+    sending.sentVersion = nextClientVer;
+    sending.sentTab = TAB_ID;
+    writeBackup();
+    setSavedBadge('正在同步草稿…');
+    const controller = new AbortController();
+    const timeout = keepalive ? null : setTimeout(() => controller.abort(), 20000);
+    saveRequest = (async () => {
+      try {
+        const res = await fetch('/api/studio/draft', {
+          method: 'PUT', keepalive,
+          signal: keepalive ? undefined : controller.signal,
+          headers: { 'Content-Type': 'application/json', 'x-access-token': accessToken },
+          body
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 409 && data.code === 'STALE_DRAFT') {
+          showConflict();
+          return false;
+        }
+        if (!res.ok) throw new Error(data.error || '草稿同步失败');
+        draftVersion = data.draftVersion;
+        if (localDraft === sending) localDraft = null;
+        else localDraft.baseVersion = draftVersion;
+        writeBackup();
+        setSavedBadge(localDraft ? '已暂存在本机，等待同步' : '已同步至云端 ✓');
+        return true;
+      } catch (err) {
+        const backedUp = writeBackup();
+        setSavedBadge(backedUp ? '同步未完成 · 本机草稿已保留' : '同步失败 · 请暂时保留此页', true);
+        if (err.name !== 'AbortError' && err.message && !keepalive) toast(err.message);
+        return false;
+      } finally {
+        clearTimeout(timeout);
+      }
+    })();
+    const ok = await saveRequest;
+    saveRequest = null;
+    if (ok && localDraft) {
+      if (drain) return flushDraftSave({ drain });
+      queueDraftSave();
+    }
+    return ok;
+  }
+
+  function saveStep() {
+    try { sessionStorage.setItem(CUR_STEP_KEY, STEPS[cur].id); } catch {}
   }
 
   function saveState() {
-    try {
-      sessionStorage.setItem(CUR_STEP_KEY, String(cur));
-    } catch {
-      // ignore
+    localDraft = { ...localDraft, owner: TAB_ID, baseVersion: draftVersion, config: JSON.parse(JSON.stringify(state)) };
+    const backedUp = writeBackup();
+    if (!draftConflict) {
+      setSavedBadge(backedUp ? '已暂存在本机，等待同步' : '等待同步，请保留此页');
+      queueDraftSave();
     }
-    setSavedBadge('有未保存修改…');
-    clearTimeout(saveT);
-    saveT = setTimeout(() => {
-      flushDraftSave();
-    }, 500);
   }
+
+  function restoreBackup(sess) {
+    try { localDraft = JSON.parse(localStorage.getItem(backupKey()) || 'null'); } catch {}
+    if (!localDraft?.config) { localDraft = null; return; }
+    state = LC.normalizeLetterConfig(localDraft.config);
+    const sameWrite = sess.lastDraftTabId === localDraft.sentTab && draftVersion === localDraft.sentVersion;
+    if (draftVersion !== localDraft.baseVersion && !sameWrite) {
+      showConflict();
+      return;
+    }
+    localDraft.baseVersion = draftVersion;
+    localDraft.owner = TAB_ID;
+    writeBackup();
+    setSavedBadge('已恢复本机草稿，等待同步');
+    queueDraftSave();
+  }
+
+  $('retryDraft').addEventListener('click', () => flushDraftSave());
+  window.addEventListener('online', () => flushDraftSave());
+  window.addEventListener('pagehide', () => flushDraftSave({ keepalive: true }));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && localDraft) queueDraftSave();
+  });
 
   // ==================== Photo Pick + Local MediaPipe + Crop + Upload ====================
   const KIND = {
     film: { asp: 408 / 293, w: 816, crop: true, tip: '框里的部分会铺满胶卷格。' },
     pola: { asp: 1, w: 600, crop: true, tip: '脸放在中间就好。' },
     cover: { free: true, w: 1200 },
+    gift: { free: true, w: 900 },
     kidL: { asp: 1, w: 900, crop: true, tip: '框里的部分会放进拍立得。' },
     kidR: { asp: 1, w: 900, crop: true, tip: '框里的部分会放进拍立得。' },
     trip: { asp: 4 / 3, w: 900, crop: true, flex: true, tip: '框里的部分会放进旅行相册。' }
@@ -488,6 +547,7 @@
   }
 
   let MPQ = Promise.resolve();
+  let faceModelReady = false;
   function mp(kind) {
     if (!MPI[kind]) {
       MPI[kind] = MPQ = MPQ.catch(() => {})
@@ -502,9 +562,12 @@
           const o = kind === 'ss' ? new window.SelfieSegmentation(opt) : new window.FaceDetection(opt);
           o.setOptions(kind === 'ss' ? { modelSelection: 0 } : { model: 'short', minDetectionConfidence: 0.4 });
           return o.initialize().then(() => {
-            window.Module = undefined;
+            if (kind === 'fd') faceModelReady = true;
             return o;
-          });
+          }).finally(() => { window.Module = undefined; });
+        }).catch(err => {
+          delete MPI[kind];
+          throw err;
         });
     }
     return MPI[kind];
@@ -550,8 +613,8 @@
           const d = r.detections && r.detections[0];
           if (!d) return res(null);
           const b = d.boundingBox;
-          const W = im.naturalWidth;
-          const H = im.naturalHeight;
+          const W = im.naturalWidth || im.width;
+          const H = im.naturalHeight || im.height;
           const lm = d.landmarks || [];
           const ey = lm.length >= 2 ? [[lm[0].x * W, lm[0].y * H], [lm[1].x * W, lm[1].y * H]] : null;
           res({ cx: b.xCenter * W, cy: b.yCenter * H, w: b.width * W, h: b.height * H, eyes: ey });
@@ -631,81 +694,75 @@
     }
   }
 
-  function renderPhoto(rec) {
-    const k = KIND[rec.kind];
-    return loadImage(rec.src).then(im => {
-      if (k.free) {
-        const sc = Math.min(1, k.w / Math.max(rec.iw, rec.ih));
-        const c0 = canvas(rec.iw * sc, rec.ih * sc);
-        c0.getContext('2d').drawImage(im, 0, 0, c0.width, c0.height);
-        rec.out = c0.toDataURL('image/jpeg', 0.84);
-        rec.o = rec.iw >= rec.ih ? 'l' : 'p';
-        return;
-      }
-      if (rec.kind === 'film') {
-        rec.out = cropOut(rec, im, k.asp, k.w).toDataURL('image/jpeg', 0.86);
-        return;
-      }
-      if (rec.kind === 'kidL' || rec.kind === 'kidR') {
-        rec.out = cropOut(rec, im, 1, k.w).toDataURL('image/jpeg', 0.86);
-        return;
-      }
-      if (rec.kind === 'trip') {
-        const a = aspOf(rec);
-        rec.out = cropOut(rec, im, a, a >= 1 ? k.w : k.w * 0.75).toDataURL('image/jpeg', 0.86);
-        rec.o = a >= 1 ? 'l' : 'p';
-        return;
-      }
-      if (rec.kind === 'pola') {
-        if (rec.manual) {
-          rec.out = cropOut(rec, im, 1, k.w).toDataURL('image/jpeg', 0.86);
-          eyesOut(rec);
-          return;
-        }
-        return findFace(im).then(f => {
-          if (f) {
-            const Sd = f.w / 0.42;
-            rec.z = Math.max(1, Math.min(rec.iw, rec.ih) / Sd);
-            rec.cx = f.cx / rec.iw;
-            rec.cy = (f.cy + f.h * 0.06) / rec.ih;
-            rec.face = 1;
-            rec.eyes = f.eyes;
-          } else {
-            rec.eyes = null;
-          }
-          rec.out = cropOut(rec, im, 1, k.w).toDataURL('image/jpeg', 0.86);
-          eyesOut(rec);
-        });
-      }
-      if (rec.kind === 'cover') {
-        return Promise.all([cutPerson(im), findFace(im)]).then(a => {
-          const cu = a[0];
-          const f = a[1];
-          if (cu) {
-            rec.out = cu.c.toDataURL('image/png');
-            rec.cut = { ok: 1, face: f ? { cx: (f.cx - cu.x) * cu.sc, cy: (f.cy - cu.y) * cu.sc, w: f.w * cu.sc } : null };
-            return;
-          }
-          if (f) {
-            rec.cx = f.cx / rec.iw;
-            rec.cy = f.cy / rec.ih;
-            rec.z = Math.max(1, Math.min(rec.iw, (rec.ih * 220) / 236) / (f.w * 1.7));
-          }
-          rec.cut = { ok: 0 };
-          rec.out = cropOut(rec, im, 220 / 236, 330).toDataURL('image/jpeg', 0.86);
-        });
-      }
+  function photoBlob(canvas, type, quality) {
+    return new Promise((resolve, reject) => {
+      const done = blob => blob ? resolve(blob) : reject(new Error('照片压缩失败'));
+      canvas.toBlob(blob => {
+        if (blob?.type === type) resolve(blob);
+        else canvas.toBlob(done, 'image/jpeg', quality);
+      }, type, quality);
     });
   }
 
-  async function dataUrlToBlob(dataUrl) {
-    const res = await fetch(dataUrl);
-    return res.blob();
+  function photoData(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('照片读取失败'));
+      reader.readAsDataURL(blob);
+    });
   }
 
-  async function uploadCroppedPhoto(key, rec) {
-    const blob = await dataUrlToBlob(rec.out);
-    const ext = blob.type === 'image/png' ? 'png' : 'jpg';
+  function canLoadFaceModel() {
+    const net = navigator.connection;
+    if (faceModelReady) return true;
+    if (!net) return !matchMedia('(pointer: coarse)').matches;
+    return !net.saveData && !/2g|3g/.test(net.effectiveType) &&
+      !(net.downlink > 0 && net.downlink <= 1.5);
+  }
+
+  async function renderPhoto(rec, im, forceFace = false) {
+    im = im || await loadImage(rec.src);
+    const k = KIND[rec.kind];
+    let result;
+    if (k.free) {
+      const scale = Math.min(1, k.w / Math.max(rec.iw, rec.ih));
+      result = canvas(rec.iw * scale, rec.ih * scale);
+      result.getContext('2d').drawImage(im, 0, 0, result.width, result.height);
+      rec.o = rec.iw >= rec.ih ? 'l' : 'p';
+    } else {
+      const asp = aspOf(rec);
+      if (rec.kind === 'pola') {
+        if (!rec.manual && (forceFace || canLoadFaceModel())) {
+          const face = await findFace(im);
+          if (face) {
+            const sw = Math.min(rec.iw, rec.ih, face.w / 0.42);
+            rec.z = Math.max(1, Math.min(rec.iw, rec.ih) / sw);
+            rec.cx = face.cx / rec.iw;
+            rec.cy = face.cy / rec.ih;
+            rec.eyes = face.eyes;
+          } else if (forceFace) {
+            throw new Error('暂时没找到脸部，仍可手动调位置');
+          } else {
+            rec.eyes = null;
+          }
+          rec.needsFace = !face && !faceModelReady;
+        } else {
+          rec.needsFace = !rec.manual;
+        }
+        eyesOut(rec);
+      }
+      result = cropOut(rec, im, asp, rec.kind === 'trip' && asp < 1 ? k.w * 0.75 : k.w);
+    }
+    const blob = await photoBlob(result, 'image/webp', rec.kind === 'cover' ? 0.84 : 0.8);
+    rec.out = await photoData(blob);
+    return blob;
+  }
+
+  async function uploadCroppedPhoto(key, rec, blob) {
+    putImgLocal(key, { ...rec, pendingUpload: true });
+    if (!blob) blob = await fetch(rec.out).then(res => res.blob());
+    const ext = { 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpg' }[blob.type] || 'jpg';
     const fd = new FormData();
     fd.append('file', blob, `${key}.${ext}`);
     const res = await fetch('/api/studio/upload?kind=photo', {
@@ -722,7 +779,7 @@
     if (rec.o === 'l' || rec.o === 'p') entry.o = rec.o;
     if (key === 'pola' && Array.isArray(rec.eo)) entry.eo = rec.eo;
     state.media[key] = entry;
-    putImgLocal(key, { ...rec, out: data.url });
+    putImgLocal(key, { ...rec, pendingUpload: false, preview: rec.out, out: data.url });
   }
 
   let pickCb = null;
@@ -738,58 +795,45 @@
       window.scrollTo(0, y0);
       setTimeout(() => window.scrollTo(0, y0), 60);
     };
-    pickCb = file => {
+    const pickedIn = cur;
+    pickCb = async file => {
       const url = URL.createObjectURL(file);
       BUSY[key] = url;
       draw();
       back();
-      const done = () => {
+      let im;
+      try {
+        im = await loadImage(url).catch(err => {
+          if (!window.createImageBitmap) throw err;
+          return createImageBitmap(file);
+        });
+        const w = im.naturalWidth || im.width;
+        const h = im.naturalHeight || im.height;
+        const scale = Math.min(1, (kind === 'cover' ? 1200 : 1400) / Math.max(w, h));
+        const source = canvas(w * scale, h * scale);
+        source.getContext('2d').drawImage(im, 0, 0, source.width, source.height);
+        const rec = {
+          kind, iw: source.width, ih: source.height, cx: 0.5,
+          cy: source.height > source.width ? 0.42 : 0.5, z: 1
+        };
+        const [original, output] = await Promise.all([
+          KIND[kind].crop ? photoBlob(source, 'image/jpeg', 0.86).then(photoData) : null,
+          renderPhoto(rec, source)
+        ]);
+        rec.src = original;
+        await uploadCroppedPhoto(key, rec, output);
+        saveState();
+      } catch (err) {
+        toast(im ? (err.message || '上传失败，请重试') : '照片打不开，请换一张 JPG 或 PNG');
+      } finally {
+        im?.close?.();
         delete BUSY[key];
         URL.revokeObjectURL(url);
-      };
-      const dec = loadImage(url)
-        .then(im => ({ s: im, w: im.naturalWidth, h: im.naturalHeight }))
-        .catch(() => {
-          if (!window.createImageBitmap) throw new Error('decode');
-          return createImageBitmap(file).then(bm => ({ s: bm, w: bm.width, h: bm.height }));
-        });
-      dec.then(
-        async d => {
-          const max = 1400;
-          const sc = Math.min(1, max / Math.max(d.w, d.h));
-          const c = canvas(d.w * sc, d.h * sc);
-          c.getContext('2d').drawImage(d.s, 0, 0, c.width, c.height);
-          const rec = {
-            kind,
-            src: c.toDataURL('image/jpeg', 0.86),
-            iw: c.width,
-            ih: c.height,
-            cx: 0.5,
-            cy: c.height > c.width ? 0.42 : 0.5,
-            z: 1
-          };
-          try {
-            await renderPhoto(rec);
-          } catch (e) {
-            console.warn(e);
-            if (!rec.out) rec.out = rec.src;
-          }
-          try {
-            await uploadCroppedPhoto(key, rec);
-            saveState();
-          } catch (uploadErr) {
-            toast(uploadErr.message || '上传失败，请重试');
-          }
-          done();
+        if (cur === pickedIn) {
           after();
           back();
-        },
-        () => {
-          done();
-          draw();
-          toast('这张照片打不开，换一张 JPG 或 PNG 试试');
         }
-      );
+      }
     };
     $('picker').click();
   }
@@ -916,8 +960,8 @@
       BUSY[c.key] = c.rec.src;
       draw();
       try {
-        await renderPhoto(c.rec);
-        await uploadCroppedPhoto(c.key, c.rec);
+        const output = await renderPhoto(c.rec);
+        await uploadCroppedPhoto(c.key, c.rec, output);
         saveState();
       } catch (err) {
         toast(err.message || '裁剪上传失败');
@@ -929,27 +973,125 @@
   })();
 
   // ==================== 9-Chapter Editor UI ====================
+  function jumpLetter(id) {
+    if (publishModal.open) publishModal.close();
+    const i = STEPS.findIndex(step => step.id === id);
+    if (i >= 0) setCur(i);
+  }
+
+  function letterReview(container) {
+    const warnings = [];
+    const warn = (step, text) => warnings.push(h('button',{type:'button',class:'btn xs ghost',text,onclick:()=>jumpLetter(step)}));
+    if (!state.bp.a.trim() || !state.bp.b.trim()) warn('open','检查寿星称呼和署名，生日卡会用到');
+    if (segOn(SEGS[0]) && !state.media.cover) warn('open','封面仍使用示例照片');
+    if (state.on.film !== false && !state.film.some((_, i) => state.media['film' + i])) warn('film','胶卷还没有添加照片');
+    if (state.musicEnabled && state.bgm.mode === 'custom' && !LC.normalizeLetterConfig(state).bgm.url) warn('bgm','自定义音乐还没有可用的音频');
+    if (state.access.passcodeEnabled && !state.access.passcode.trim()) warn('access','已开启口令，请检查是否填写');
+    if (tools?.hasPendingVoice()) warn('open','尚未采用的录音不会随网址发布');
+    container.replaceChildren(h('p',{text:warnings.length ? '点击提示可前往修改。' : '未发现明显遗漏，可以先预览整站。'}), ...warnings);
+    return warnings.length;
+  }
+
+  function letterPalette() {
+    const schema = window.BIRTHDAY_SCHEMA;
+    const select = h('select',{id:'letter-theme','aria-label':'主题方案'},[
+      h('option',{value:'original',text:'原版手账'}),
+      ...Object.values(schema.THEME_PRESETS).map(theme=>h('option',{value:theme.id,text:theme.name}))
+    ]);
+    select.value=state.theme;
+    select.onchange=()=>{ state.theme=select.value; state.customColors=null; saveState(); draw(); refresh(false); };
+    const fields = h('div',{class:'letter-colors'});
+    if (state.theme !== 'original') {
+      const colors=LC.sceneColors(state);
+      for (const key of ['--paper','--rose','--line']) {
+        const color=h('input',{type:'color','aria-label':schema.PALETTE[key]});
+        color.value=colors[key];
+        color.oninput=()=>{ state.customColors={...colors,...state.customColors,[key]:color.value}; changed(); };
+        fields.append(h('label',null,[schema.PALETTE[key],color]));
+      }
+    } else fields.append(h('p',{class:'hint',text:'选一个主题后，可以继续调整底色、主题色和边线。'}));
+    return h('details',{class:'letter-tool-panel'},[h('summary',{text:'主题与自定义调色盘'}),select,fields]);
+  }
+
+  function letterClipEditor(audio, bgm) {
+    const schema=window.BIRTHDAY_SCHEMA;
+    const start=h('input',{type:'number',min:0,max:86400,step:'0.1',id:'letter-clip-start'});
+    const end=h('input',{type:'number',min:0,max:86400,step:'0.1',id:'letter-clip-end',placeholder:'曲尾'});
+    const status=h('p',{class:'hint',role:'status'});
+    const seek=schema.bindClip(audio,()=>bgm);
+    const show=()=>{ start.value=bgm.musicStart || 0; end.value=bgm.musicEnd || ''; };
+    function save() {
+      const a=Number(start.value), b=Number(end.value);
+      if (!start.validity.valid || !end.validity.valid || (b && b<=a) ||
+          (Number.isFinite(audio.duration) && (a>=audio.duration || b>audio.duration+.05))) {
+        status.textContent='结束要晚于开始，时间需在曲目内。'; show(); return false;
+      }
+      bgm.musicStart=a; bgm.musicEnd=b;
+      status.textContent=a || b ? '已设置循环播放片段' : '将循环播放整首';
+      if (audio.readyState) seek();
+      saveState(); return true;
+    }
+    start.onchange=end.onchange=save; show();
+    const btn=(text,onclick)=>h('button',{type:'button',class:'btn xs',text,onclick});
+    return h('details',{class:'letter-tool-panel'},[
+      h('summary',{text:'截取音乐片段'}),
+      h('div',{class:'row'},[h('label',{class:'fld grow'},['开始（秒）',start]),h('label',{class:'fld grow'},['结束（秒）',end])]),
+      h('div',{class:'row'},[btn('从当前开始',()=>{start.value=audio.currentTime.toFixed(1);save();}),
+        btn('到当前结束',()=>{end.value=audio.currentTime.toFixed(1);save();}),
+        btn('试听片段',async()=>{if(!save())return; try{audio.currentTime=bgm.musicStart;await audio.play();}catch{status.textContent='无法试听，请检查音频来源。';}}),
+        btn('整首播放',()=>{start.value=0;end.value='';save();})]),status
+    ]);
+  }
+
+  let tools = null;
+  let pendingAudio = 0;
+  function updateOrder() {
+    const previous = STEPS[lastSceneIdx]?.id;
+    STEPS.splice(0, SEGS.length, ...LC.orderedScenes(state));
+    lastSceneIdx = Math.max(0, STEPS.findIndex(step=>step.id===previous));
+  }
+  async function uploadAudio(file) {
+    if (!file || file.size > 10 * 1024 * 1024) throw new Error('音频须在 10 MB 以内');
+    const fd = new FormData();
+    fd.append('file', file, file.name || 'voice.webm');
+    pendingAudio++;
+    try {
+      const response = await fetch('/api/studio/upload?kind=audio', { method:'POST', headers:{'x-access-token':accessToken}, body:fd });
+      const data = await response.json();
+      if (!response.ok || !data.url) throw new Error(data.error || '音频上传失败');
+      return data.url;
+    } finally { pendingAudio--; }
+  }
+  const mediaBusy = () => pendingAudio > 0 || Object.keys(BUSY).length > 0 || Object.values(IMG).some(item => item.pendingUpload);
   let pv = null;
   let fp = null;
   let bgmCtrl = null;
   let refreshT = 0;
+  let warmT = 0;
   let openPlay = false;
   let lastSceneIdx = 0;
 
   function segOn(s) {
     if (!s || s.isMeta) return true;
-    return !s.opt || state.on[s.id] !== false;
+    return LC.sceneEnabled(s, state);
+  }
+
+  function previewScene(step = STEPS[cur]) {
+    if (step && !step.isMeta) return step;
+    const recent = STEPS[lastSceneIdx];
+    return recent && !recent.isMeta && segOn(recent) ? recent : LC.playbackScenes(state)[0];
   }
 
   function refresh(now) {
     clearTimeout(refreshT);
     refreshT = setTimeout(() => {
       const step = STEPS[cur];
-      const previewSeg = step && step.isMeta ? SEGS[lastSceneIdx] : step;
+      const previewSeg = previewScene(step);
       $('pv').classList.toggle('dim', !segOn(previewSeg));
       if ($('full').classList.contains('on')) return;
-      if (segOn(previewSeg)) pv.play([previewSeg], 0);
-      else pv.stop();
+      if (!segOn(previewSeg)) pv.stop();
+      else if (now) pv.play([previewSeg], 0);
+      else pv.update(previewSeg);
     }, now ? 0 : 900);
   }
 
@@ -959,12 +1101,13 @@
   }
 
   function setCur(i) {
+    clearTimeout(warmT);
     cur = Math.max(0, Math.min(STEPS.length - 1, i));
     if (!STEPS[cur].isMeta) lastSceneIdx = cur;
     openPlay = false;
-    saveState();
+    saveStep();
     draw();
-    refresh(true);
+    if (!STEPS[cur].isMeta) refresh(true);
     window.scrollTo({ top: 0 });
   }
 
@@ -1058,6 +1201,7 @@
     const t = h('button', {
       type: 'button',
       class: 'tile' + (hasImg ? ' has' : ''),
+      disabled: BUSY[key] ? true : null,
       'aria-label': (hasImg ? '换一张：' : '选照片：') + cap,
       onclick: () => pick(key, kind, redo)
     });
@@ -1075,7 +1219,46 @@
       t.appendChild(h('span', { class: 'cap', text: cap }));
     }
     w.appendChild(t);
-    if (hasImg) {
+    if (localRec?.pendingUpload && !BUSY[key]) {
+      w.appendChild(h('button', {
+        type: 'button', class: 'btn xs', text: '重传照片',
+        onclick: async () => {
+          BUSY[key] = localRec.out;
+          draw();
+          try {
+            await uploadCroppedPhoto(key, localRec);
+            saveState();
+          } catch (err) {
+            toast(err.message || '同步失败，请稍后重试');
+          } finally {
+            delete BUSY[key];
+            redo();
+          }
+        }
+      }));
+    }
+    if (localRec?.needsFace && !localRec.pendingUpload && !BUSY[key]) {
+      w.appendChild(h('button', {
+        type: 'button', class: 'btn xs', text: '自动找脸',
+        onclick: async () => {
+          const pickedIn = cur;
+          const rec = { ...localRec, manual: 0 };
+          BUSY[key] = localRec.preview || localRec.src;
+          draw();
+          try {
+            const output = await renderPhoto(rec, null, true);
+            await uploadCroppedPhoto(key, rec, output);
+            saveState();
+          } catch (err) {
+            toast(err.message || '自动找脸失败');
+          } finally {
+            delete BUSY[key];
+            if (cur === pickedIn) redo();
+          }
+        }
+      }));
+    }
+    if (hasImg && !BUSY[key]) {
       w.appendChild(
         h('div', { class: 'ops' }, [
           k.crop && localRec && localRec.src
@@ -1104,6 +1287,7 @@
 
   const PANEL = {
     open(p) {
+      p.append(letterPalette(), h('button',{type:'button',class:'btn xs',id:'letter-voice-open',text:'设置语音祝福',onclick:()=>tools?.openVoice()}));
       const a = h('input', { id: 'f-age', type: 'number', min: 1, max: 120, step: 1, inputmode: 'numeric' });
       a.value = state.age;
       a.addEventListener('input', () => {
@@ -1361,6 +1545,9 @@
       }
     },
     gift(p) {
+      p.appendChild(h('div', {class:'fld'}, [h('span',{class:'lab',text:'礼物照片（选填）'}),
+        h('p',{class:'hint',text:'照片仅接受本地上传，会在礼物到达后出现。'}),
+        h('div',{class:'tiles'},[tile('gift','gift','礼物照片')])]));
       p.appendChild(
         field(
           '让寿星去哪儿看礼物',
@@ -1370,7 +1557,57 @@
         )
       );
     },
+    plan(p) {
+      p.appendChild(h('p',{class:'hint',text:'每一幕都可以关闭。拆礼物开启时排在最前；全部关闭时显示一张简洁生日祝福页。'}));
+      const list = h('div',{class:'letter-order'});
+      const order = state.chapterOrder;
+      function sceneToggle(seg) {
+        const input = h('input',{type:'checkbox','aria-label':'开启' + seg.name});
+        input.checked = segOn(seg);
+        input.onchange = () => { state.on[seg.id] = input.checked; saveState(); draw(); refresh(true);
+          Array.from($('panel').querySelectorAll('input[type=checkbox]')).find(box=>box.getAttribute('aria-label')===('开启' + seg.name))?.focus();
+        };
+        return input;
+      }
+      const opening = SEGS[0];
+      list.append(h('div',{class:'row'},[
+        h('button',{type:'button',class:'btn ghost xs',text:opening.name,onclick:()=>jumpLetter(opening.id)}), sceneToggle(opening)
+      ]));
+      order.forEach((id,index) => {
+        const seg = SEGS.find(item => item.id === id);
+        const move = delta => {
+          const to = index + delta;
+          [order[index],order[to]] = [order[to],order[index]];
+          updateOrder();
+          saveState(); draw(); $('panel').querySelectorAll('.letter-order .row')[to+1]?.querySelector('button')?.focus();
+        };
+        list.append(h('div',{class:'row'},[
+          h('button',{type:'button',class:'btn ghost xs',text:seg.name + (segOn(seg) ? '' : '（已关闭）'),onclick:()=>jumpLetter(id)}),
+          sceneToggle(seg),
+          h('button',{type:'button',class:'btn xs',text:'上移','aria-label':'上移' + seg.name,disabled:index===0,onclick:()=>move(-1)}),
+          h('button',{type:'button',class:'btn xs',text:'下移','aria-label':'下移' + seg.name,disabled:index===order.length-1,onclick:()=>move(1)})
+        ]));
+      });
+      p.append(list, h('button',{type:'button',class:'btn xs',text:'恢复默认顺序',onclick:()=>{ state.chapterOrder=LC.chapterOrder(); updateOrder(); saveState(); draw(); }}));
+      const cardToggle=h('input',{type:'checkbox'});
+      cardToggle.checked=state.showBirthdayCard;
+      cardToggle.onchange=()=>{state.showBirthdayCard=cardToggle.checked;saveState();};
+      p.append(h('label',{class:'row'},[cardToggle,'提供生日卡下载']));
+      const review = h('div',{class:'letter-check'});
+      letterReview(review);
+      p.append(review);
+    },
     bgm(p) {
+      const enabled = h('input',{type:'checkbox'});
+      enabled.checked = state.musicEnabled;
+      enabled.onchange=()=>{
+        state.musicEnabled=enabled.checked;
+        if (!state.musicEnabled) { bgmCtrl?.pause(); $('bgm-preview-audio')?.pause(); }
+        $('music').hidden=!state.musicEnabled;
+        saveState(); draw();
+      };
+      p.append(h('label',{class:'row'},[enabled,'播放背景音乐']));
+      if (!state.musicEnabled) return;
       const bgm = state.bgm || (state.bgm = { mode: 'default', url: '', title: '', volume: 0.25 });
       const isCustom = bgm.mode === 'custom';
       const setMode = mode => () => {
@@ -1417,7 +1654,7 @@
         preload: 'none'
       });
       const syncAudioPreview = () => {
-        const src = bgm.mode === 'custom' && bgm.url ? bgm.url : '/bgm_head.mp3';
+        const src = bgm.mode === 'custom' && bgm.url ? bgm.url : '/bgm.mp3';
         if (previewAudio.getAttribute('src') !== src) {
           previewAudio.setAttribute('src', src);
         }
@@ -1528,7 +1765,8 @@
           ]),
           h('div', { class: 'fld' }, [
             h('span', { class: 'lab', text: '试听当前音乐' }),
-            previewAudio
+            previewAudio,
+            letterClipEditor(previewAudio, bgm)
           ])
         ])
       );
@@ -1704,6 +1942,8 @@
   };
 
   function draw() {
+    $('music').hidden = !state.musicEnabled;
+    if (!state.musicEnabled) bgmCtrl?.pause();
     drawSteps();
     const s = STEPS[cur];
     const p = $('panel');
@@ -1712,7 +1952,10 @@
     draw.last = cur;
     p.innerHTML = '';
     const card = h('div', { class: 'card' });
-    if (s.isBgm) {
+    if (s.isPlan) {
+      card.append(h('h2',{text:'章节编排与发布前检查'}));
+      PANEL.plan(card);
+    } else if (s.isBgm) {
       card.appendChild(h('h2', null, [h('span', { text: '背景音乐 BGM 设置' })]));
       PANEL.bgm(card);
     } else if (s.isAccess) {
@@ -1760,7 +2003,8 @@
     $('pos').textContent = `${cur + 1} / ${STEPS.length}`;
     $('prev').disabled = cur === 0;
     $('next').textContent = cur === STEPS.length - 1 ? '从头预览整站' : '下一关 ›';
-    const previewSeg = s.isMeta ? SEGS[lastSceneIdx] : s;
+    const previewSeg = previewScene(s);
+    $('zoom').disabled = $('replay').disabled = !segOn(previewSeg);
     $('replay').textContent = previewSeg.id === 'open' && !openPlay ? '播放这一关' : '重播这一关';
     if (keep) {
       p.scrollTop = sc[1];
@@ -1843,6 +2087,9 @@
     $('publish-error').textContent = '';
     $('publish-form').hidden = false;
     $('publish-result').hidden = true;
+    const count = letterReview($('letter-preflight'));
+    $('letter-review-ack').hidden = !count;
+    $('letter-review-ack').firstElementChild.checked = false;
     publishModal.showModal();
   });
 
@@ -1875,8 +2122,15 @@
     errEl.textContent = '';
 
     try {
-      clearTimeout(saveT);
-      await flushDraftSave();
+      if (!$('letter-review-ack').hidden && !$('letter-review-ack').firstElementChild.checked) {
+        throw new Error('请先确认发布前的检查提示。');
+      }
+      if (mediaBusy()) {
+        throw new Error('还有照片尚未上传，请回到对应环节完成上传。');
+      }
+      if (draftConflict) throw new Error('请先处理本机和云端草稿冲突。');
+      await flushDraftSave({ drain: true });
+      if (localDraft) throw new Error('草稿还没有同步，请检查网络后重试。');
 
       const desiredSlug = $('slug-input').value.trim();
       const res = await fetch('/api/studio/publish', {
@@ -2032,9 +2286,17 @@
         return;
       }
       state = LC.normalizeLetterConfig(sess.config);
+      updateOrder();
       draftVersion = Number(sess.draftVersion || 0);
       clientVersion = draftVersion;
+      try {
+        const stored = JSON.parse(localStorage.getItem(backupKey()) || '{}');
+        if (localDraft?.owner === stored.owner) localStorage.removeItem(backupKey());
+      } catch {}
+      localDraft = null;
+      draftConflict = false;
       $('reloadDraft').hidden = true;
+      $('keepDraft').hidden = true;
       syncPublishQuotaUI();
       setSavedBadge(sess.publishCount > 0 ? '已发布（剩 1 次更新机会） ✓' : '已同步至云端 ✓');
       redo();
@@ -2044,20 +2306,51 @@
     }
   });
 
+  $('keepDraft').addEventListener('click', async () => {
+    try {
+      const sess = await loadSession(accessToken);
+      if (sess.publishLocked || sess.takenDown) return showPublishedLocked(sess);
+      sessionMeta = sess;
+      draftVersion = Number(sess.draftVersion || 0);
+      clientVersion = draftVersion;
+      draftConflict = false;
+      $('reloadDraft').hidden = true;
+      $('keepDraft').hidden = true;
+      syncPublishQuotaUI();
+      saveState();
+      await flushDraftSave();
+    } catch (err) {
+      toast(err.message || '同步失败');
+    }
+  });
+
   function startWorkbench() {
     LP.setupAudioBoostAndUnlock();
     bgmCtrl = LP.createBgmController($('bgm'), {
       initialEnabled: true,
-      getBgmConfig: () => state.bgm
+      getBgmConfig: () => state.bgm,
+      canPlay: () => state.musicEnabled
     });
 
+    $('music').hidden = !state.musicEnabled;
     const playerOpts = {
       getState: () => state,
       getMediaRec,
       onError: msg => toast(msg),
       onHookWindow: w => bgmCtrl.hookWindow(w)
     };
-    pv = new LP.Player($('pv'), playerOpts);
+    pv = new LP.Player($('pv'), {
+      ...playerOpts,
+      quickPreview: true,
+      onSceneShown(seg) {
+        clearTimeout(warmT);
+        warmT = setTimeout(() => {
+          if (document.hidden || STEPS[cur] !== seg) return;
+          const next = STEPS.slice(cur + 1).find(step => !step.isMeta && segOn(step));
+          LP.warmScene(next, state);
+        }, 600);
+      }
+    });
     fp = new LP.Player($('fullbox'), playerOpts);
 
     window.addEventListener('resize', () => {
@@ -2065,10 +2358,10 @@
     });
     $('fullx').addEventListener('click', closeFull);
     $('zoom').addEventListener('click', () => {
-      const previewSeg = STEPS[cur].isMeta ? SEGS[lastSceneIdx] : STEPS[cur];
+      const previewSeg = previewScene();
       if (segOn(previewSeg)) openFull([previewSeg]);
     });
-    $('playAll').addEventListener('click', () => openFull(SEGS.filter(segOn)));
+    $('playAll').addEventListener('click', () => openFull(LC.playbackScenes(state)));
     $('replay').addEventListener('click', () => {
       openPlay = true;
       draw();
@@ -2076,7 +2369,7 @@
     });
     $('prev').addEventListener('click', () => setCur(cur - 1));
     $('next').addEventListener('click', () => {
-      if (cur === STEPS.length - 1) openFull(SEGS.filter(segOn));
+      if (cur === STEPS.length - 1) openFull(LC.playbackScenes(state));
       else setCur(cur + 1);
     });
     const openBgmBtn = $('openBgm');
@@ -2120,12 +2413,17 @@
     });
 
     try {
-      cur = Math.max(0, Math.min(STEPS.length - 1, +(sessionStorage.getItem(CUR_STEP_KEY) || 0)));
+      const savedStep = sessionStorage.getItem(CUR_STEP_KEY) || 'open';
+      const legacyOrder = [...SEGS.map(seg=>seg.id), 'bgm', 'access'];
+      const id = /^\d+$/.test(savedStep) ? legacyOrder[Number(savedStep)] : savedStep;
+      cur = Math.max(0, STEPS.findIndex(step=>step.id===id));
       if (!STEPS[cur].isMeta) lastSceneIdx = cur;
     } catch {
       cur = 0;
     }
 
+    tools = window.mountStudioDeliveryTools({get:()=>state, token:()=>accessToken, save:saveState, uploadMedia:uploadAudio,
+      busy:mediaBusy, saved:()=>!localDraft && !draftConflict, flush:()=>flushDraftSave({drain:true}), pauseMusic:()=>bgmCtrl.pause()});
     draw();
     refresh(true);
   }
@@ -2134,7 +2432,8 @@
     const urlParams = new URLSearchParams(window.location.search);
     const paramToken = (new URLSearchParams(location.hash.slice(1)).get('token') || urlParams.get('token') || '').trim();
     if (paramToken) history.replaceState(null, '', '/studio/letter');
-    const savedToken = (localStorage.getItem(TOKEN_KEY) || '').trim();
+    let savedToken = '';
+    try { savedToken = (localStorage.getItem(TOKEN_KEY) || '').trim(); } catch {}
     const candidate = paramToken || savedToken;
 
     if (!candidate) {
@@ -2150,7 +2449,7 @@
       }
       accessToken = sess.accessToken;
       sessionMeta = sess;
-      localStorage.setItem(TOKEN_KEY, accessToken);
+      try { localStorage.setItem(TOKEN_KEY, accessToken); } catch {}
 
 
       state = LC.normalizeLetterConfig(sess.config);
@@ -2170,6 +2469,8 @@
       $('studio-app').hidden = false;
       syncPublishQuotaUI();
       setSavedBadge(sess.publishCount > 0 ? '已发布（剩 1 次更新机会） ✓' : '草稿已同步至云端');
+      restoreBackup(sess);
+      updateOrder();
       startWorkbench();
     } catch (err) {
       if (err.code === 'INVALID_TOKEN' || err.code === 'ENTITLEMENT_REVOKED') {
