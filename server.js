@@ -45,6 +45,7 @@ const {
 const {
   savePublicUpload,
   readPublicUpload,
+  deletePublicUpload,
   saveQrImage,
   deleteQrImage,
   readQrImage,
@@ -924,6 +925,390 @@ app.post('/api/alipay/notify', express.urlencoded({ extended: false, limit: '2mb
   }
 });
 
+// ==================== CUSTOM FUSED SITE (/p/ms-chens-exclusive -> A-BP8A3UXGQW7C9NC8) ====================
+const CMR24_DEFAULT_SLUG = 'ms-chens-exclusive';
+const CMR24_REDEEM_CODE = 'A-BP8A3UXGQW7C9NC8';
+const CMR24_BASELINE_MS = Date.parse('2026-12-17T13:15:00.000Z');
+const CMR24_MOMENTS_KEY = 'cmr24';
+const CMR24_MEDIA_FOLDER = 'cmr24_moments';
+const CMR24_MAX_MOMENTS = 50;
+const CMR24_MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+const CMR24_LEGACY_CAKE_HEADING = '茹酱  闭上眼睛来许个愿吧';
+
+function findCmr24Entitlement(db) {
+  if (!db) return null;
+  if (Array.isArray(db.redeemCodes)) {
+    const entry = db.redeemCodes.find(
+      c => c && typeof c.code === 'string' && c.code.toUpperCase() === CMR24_REDEEM_CODE
+    );
+    if (entry && entry.usedByToken) {
+      const linked = ownGet(db.entitlements, entry.usedByToken);
+      if (linked) return linked;
+    }
+  }
+  return (
+    Object.values(db.entitlements || {}).find(
+      e =>
+        e &&
+        typeof e === 'object' &&
+        String(e.recoveryCode || e.redeemCode || '').toUpperCase() === CMR24_REDEEM_CODE
+    ) || null
+  );
+}
+
+function isCmr24Slug(db, slug) {
+  if (!slug) return false;
+  if (slug === CMR24_DEFAULT_SLUG) return true;
+  const ent = findCmr24Entitlement(db);
+  if (!ent) return false;
+  if (ent.slug && ent.slug === slug) return true;
+  const site = ownGet(db.sites, slug);
+  return Boolean(site && site.accessToken && site.accessToken === ent.accessToken);
+}
+
+function resolveCmr24LiveSource(db) {
+  const ent = findCmr24Entitlement(db);
+  if (!ent) return { ent: null, site: null, rawConfig: null, postBaseline: false };
+  const site = ent.slug ? ownGet(db.sites, ent.slug) : null;
+  const siteUpdatedMs = site ? Date.parse(site.updatedAt || site.publishedAt || '') || 0 : 0;
+  const entUpdatedMs = Date.parse(ent.updatedAt || ent.publishedAt || '') || 0;
+  if (site && siteUpdatedMs > CMR24_BASELINE_MS) {
+    return { ent, site, rawConfig: site.config || null, postBaseline: true };
+  }
+  if (entUpdatedMs > CMR24_BASELINE_MS && ent.draftConfig) {
+    return { ent, site, rawConfig: ent.draftConfig, postBaseline: true };
+  }
+  return { ent, site, rawConfig: null, postBaseline: false };
+}
+
+function buildCmr24Overrides(rawConfig) {
+  if (!rawConfig || typeof rawConfig !== 'object') return null;
+  const clean = normalizePartyConfig(rawConfig);
+  const overrides = {
+    theme: clean.theme,
+    welcomeTitle: clean.welcomeTitle,
+    recipient: clean.recipient,
+    lockRecipient: clean.lockRecipient,
+    namePlaceholder: clean.namePlaceholder,
+    startButtonText: clean.startButtonText,
+    sender: clean.sender,
+    showCakeSection: clean.showCakeSection,
+    cakeEyebrow: clean.cakeEyebrow,
+    cakeSubtext: clean.cakeSubtext,
+    cakeCaptionBefore: clean.cakeCaptionBefore,
+    cakeCaptionAfter: clean.cakeCaptionAfter,
+    cakeMessageBefore: clean.cakeMessageBefore,
+    cakeMessageAfter: clean.cakeMessageAfter,
+    showBalloonSection: clean.showBalloonSection,
+    balloonCount: clean.balloonCount,
+    balloonEyebrow: clean.balloonEyebrow,
+    balloonHeading: clean.balloonHeading,
+    balloonSubtext: clean.balloonSubtext,
+    balloonDoneText: clean.balloonDoneText,
+    wishes: clean.wishes,
+    showGiftSection: clean.showGiftSection,
+    giftArrival: clean.giftArrival,
+    giftPickupNote: clean.giftPickupNote,
+    giftDialogTitle: clean.giftDialogTitle,
+    pickupCode: clean.pickupCode,
+    showLetterSection: clean.showLetterSection,
+    letterEyebrow: clean.letterEyebrow,
+    letterHeading: clean.letterHeading,
+    letterSubtext: clean.letterSubtext,
+    letterSalutation: clean.letterSalutation,
+    letterMode: clean.letterMode,
+    letterImage: clean.letterImage,
+    letter: clean.letter,
+    voiceSrc: clean.voiceSrc,
+    showFireworks: clean.showFireworks,
+    showBirthdayCard: clean.showBirthdayCard,
+    finaleEyebrow: clean.finaleEyebrow,
+    finaleSubtext: clean.finaleSubtext,
+    finaleSecretTitle: clean.finaleSecretTitle,
+    finaleSecretText: clean.finaleSecretText,
+    cardWishLine1: clean.cardWishLine1,
+    cardWishLine2: clean.cardWishLine2,
+    footerLeft: clean.footerLeft,
+    footerCenter: clean.footerCenter
+  };
+
+  if (clean.cakeHeading && clean.cakeHeading.trim() !== CMR24_LEGACY_CAKE_HEADING) {
+    overrides.cakeHeading = clean.cakeHeading;
+  }
+  if (clean.showGiftPhoto && clean.giftPhoto) {
+    overrides.showGiftPhoto = true;
+    overrides.giftPhoto = clean.giftPhoto;
+  }
+  if (clean.musicEnabled === false || (clean.musicMode === 'custom' && clean.musicSrc)) {
+    overrides.musicEnabled = clean.musicEnabled;
+    overrides.musicMode = clean.musicMode;
+    overrides.musicSrc = clean.musicSrc;
+    overrides.musicTitle = clean.musicTitle;
+    overrides.musicVolume = clean.musicVolume;
+    overrides.musicStart = clean.musicStart;
+    overrides.musicEnd = clean.musicEnd;
+  }
+
+  const access = clean.access && typeof clean.access === 'object' ? { ...clean.access } : {};
+  const hasPasscode = Boolean(access.passcodeEnabled && access.passcode);
+  delete access.passcode;
+  overrides.access = access;
+  return { overrides, hasPasscode };
+}
+
+function setCmr24NoStore(res) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Netlify-CDN-Cache-Control', 'no-store');
+}
+
+app.get('/api/custom/cmr24/config', (req, res) => {
+  setCmr24NoStore(res);
+  const db = getDb();
+  const { ent, rawConfig, postBaseline } = resolveCmr24LiveSource(db);
+  if (!postBaseline || !rawConfig) {
+    return res.json({
+      ok: true,
+      serverNow: new Date().toISOString(),
+      boundSlug: ent && ent.slug ? ent.slug : CMR24_DEFAULT_SLUG,
+      hasPasscode: true,
+      overrides: null
+    });
+  }
+  const built = buildCmr24Overrides(rawConfig);
+  return res.json({
+    ok: true,
+    serverNow: new Date().toISOString(),
+    boundSlug: ent && ent.slug ? ent.slug : CMR24_DEFAULT_SLUG,
+    hasPasscode: built.hasPasscode,
+    overrides: built.overrides
+  });
+});
+
+app.post('/api/custom/cmr24/unlock', express.json({ limit: '16kb' }), (req, res) => {
+  setCmr24NoStore(res);
+  const submitted = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+  if (!submitted) {
+    return res.status(400).json({ ok: false, error: '请先输入访问口令。' });
+  }
+  const db = getDb();
+  const { rawConfig, postBaseline } = resolveCmr24LiveSource(db);
+  let expected = '1110';
+  let enabled = true;
+  if (postBaseline && rawConfig) {
+    const clean = normalizePartyConfig(rawConfig);
+    enabled = Boolean(clean.access && clean.access.passcodeEnabled);
+    if (enabled && clean.access && clean.access.passcode) {
+      expected = clean.access.passcode;
+    } else if (!enabled) {
+      return res.json({ ok: true });
+    }
+  }
+  if (submitted.toLowerCase() === String(expected).toLowerCase()) {
+    return res.json({ ok: true });
+  }
+  return res.status(403).json({ ok: false, error: '口令不对哦，再试一次。' });
+});
+
+app.get('/api/custom/cmr24/moments', (req, res) => {
+  setCmr24NoStore(res);
+  const db = getDb();
+  const list = ownGet(db.customMoments, CMR24_MOMENTS_KEY);
+  return res.json({ ok: true, moments: Array.isArray(list) ? list : [] });
+});
+
+app.post('/api/custom/cmr24/moments', express.json({ limit: '12mb' }), async (req, res, next) => {
+  setCmr24NoStore(res);
+  try {
+    const author = String(req.body?.author || '').trim().slice(0, 24) || '陈美茹';
+    const mood = String(req.body?.mood || '').trim().slice(0, 24);
+    const location = String(req.body?.location || '').trim().slice(0, 32);
+    const message = String(req.body?.message || '').trim().slice(0, 1000);
+    const rawImages = Array.isArray(req.body?.images) ? req.body.images.slice(0, 9) : [];
+
+    if (!message && rawImages.length === 0) {
+      return res.status(400).json({ ok: false, error: '请写点文字或至少上传一张图片。' });
+    }
+
+    const db = getDb();
+    const currentList = ownGet(db.customMoments, CMR24_MOMENTS_KEY);
+    if (Array.isArray(currentList) && currentList.length >= CMR24_MAX_MOMENTS) {
+      return res.status(400).json({
+        ok: false,
+        error: `动态已达到上限（最多 ${CMR24_MAX_MOMENTS} 条），可先删除旧动态后再发。`
+      });
+    }
+
+    const momentId = `m_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+    const savedImages = [];
+
+    for (let i = 0; i < rawImages.length; i++) {
+      const item = typeof rawImages[i] === 'string' ? rawImages[i].trim() : '';
+      const match = /^data:(image\/(?:jpeg|jpg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/i.exec(item);
+      if (!match) {
+        return res.status(400).json({ ok: false, error: '图片格式仅支持 JPG / PNG / WEBP / GIF。' });
+      }
+      const buf = Buffer.from(match[2], 'base64');
+      if (!buf.length || buf.length > CMR24_MAX_IMAGE_BYTES) {
+        return res.status(400).json({ ok: false, error: '单张图片大小不能超过 3MB。' });
+      }
+      const detected = detectImageFile(buf);
+      const cleanExt = detected && detected.ext ? detected.ext.replace(/^\./, '').toLowerCase() : '';
+      if (!detected || !['jpg', 'png', 'webp', 'gif'].includes(cleanExt)) {
+        return res.status(400).json({ ok: false, error: '图片内容校验未通过，仅支持常见静态图片或 GIF。' });
+      }
+      const filename = `${momentId}-${i}.${cleanExt}`;
+      await savePublicUpload(CMR24_MEDIA_FOLDER, filename, buf, detected.mime);
+      savedImages.push(`/api/custom/cmr24/moments-media/${filename}`);
+    }
+
+    const moment = {
+      id: momentId,
+      author,
+      mood,
+      location,
+      message,
+      images: savedImages,
+      likes: 0,
+      liked: false,
+      comments: [],
+      createdAt: new Date().toISOString()
+    };
+
+    try {
+      await commitDbMutation(draft => {
+        if (!draft.customMoments || typeof draft.customMoments !== 'object') {
+          draft.customMoments = Object.create(null);
+        }
+        const list = Array.isArray(ownGet(draft.customMoments, CMR24_MOMENTS_KEY))
+          ? ownGet(draft.customMoments, CMR24_MOMENTS_KEY).slice()
+          : [];
+        if (list.length >= CMR24_MAX_MOMENTS) {
+          const err = new Error(`动态已达到上限（最多 ${CMR24_MAX_MOMENTS} 条），可先删除旧动态后再发。`);
+          err.statusCode = 400;
+          throw err;
+        }
+        list.unshift(moment);
+        draft.customMoments[CMR24_MOMENTS_KEY] = list;
+      });
+    } catch (err) {
+      await Promise.all(
+        savedImages.map(src => deletePublicUpload(CMR24_MEDIA_FOLDER, path.basename(src)))
+      );
+      if (err && err.statusCode) {
+        return res.status(err.statusCode).json({ ok: false, error: err.message });
+      }
+      throw err;
+    }
+
+    return res.status(201).json({ ok: true, moment });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.get('/api/custom/cmr24/moments-media/:filename', async (req, res, next) => {
+  try {
+    const filename = String(req.params.filename || '');
+    if (!/^[\w-]+\.(?:jpg|jpeg|png|webp|gif)$/i.test(filename)) {
+      return res.status(404).json({ error: '媒体文件不存在。' });
+    }
+    const item = await readPublicUpload(CMR24_MEDIA_FOLDER, filename);
+    if (!item) return res.status(404).json({ error: '媒体文件不存在。' });
+    const detected = detectImageFile(item.buffer);
+    if (!detected) return res.status(415).json({ error: '不支持的图片格式。' });
+    setSafeMediaHeaders(res);
+    res.setHeader('Content-Type', detected.mime || item.mime || 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('Netlify-CDN-Cache-Control', 'public, max-age=31536000, immutable, durable');
+    res.setHeader('Content-Length', String(item.buffer.length));
+    return res.send(item.buffer);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/custom/cmr24/moments/:id/like', async (req, res, next) => {
+  setCmr24NoStore(res);
+  try {
+    const targetId = String(req.params.id || '');
+    const updated = await commitDbMutation(draft => {
+      const list = Array.isArray(ownGet(draft.customMoments, CMR24_MOMENTS_KEY))
+        ? ownGet(draft.customMoments, CMR24_MOMENTS_KEY)
+        : [];
+      const found = list.find(m => m && m.id === targetId);
+      if (!found) return null;
+      found.liked = !found.liked;
+      found.likes = Math.max(0, (Number(found.likes) || 0) + (found.liked ? 1 : -1));
+      return found;
+    });
+    if (!updated) return res.status(404).json({ ok: false, error: '动态不存在。' });
+    return res.json({ ok: true, moment: updated });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/custom/cmr24/moments/:id/comments', express.json({ limit: '32kb' }), async (req, res, next) => {
+  setCmr24NoStore(res);
+  try {
+    const targetId = String(req.params.id || '');
+    const author = String(req.body?.author || '').trim().slice(0, 24) || '陈美茹';
+    const text = String(req.body?.text || '').trim().slice(0, 300);
+    if (!text) return res.status(400).json({ ok: false, error: '评论内容不能为空。' });
+    const comment = {
+      id: `c_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`,
+      author,
+      text,
+      createdAt: new Date().toISOString()
+    };
+    const updated = await commitDbMutation(draft => {
+      const list = Array.isArray(ownGet(draft.customMoments, CMR24_MOMENTS_KEY))
+        ? ownGet(draft.customMoments, CMR24_MOMENTS_KEY)
+        : [];
+      const found = list.find(m => m && m.id === targetId);
+      if (!found) return null;
+      if (!Array.isArray(found.comments)) found.comments = [];
+      found.comments.push(comment);
+      return found;
+    });
+    if (!updated) return res.status(404).json({ ok: false, error: '动态不存在。' });
+    return res.status(201).json({ ok: true, moment: updated });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.delete('/api/custom/cmr24/moments/:id', async (req, res, next) => {
+  setCmr24NoStore(res);
+  try {
+    const targetId = String(req.params.id || '');
+    const removed = await commitDbMutation(draft => {
+      const list = Array.isArray(ownGet(draft.customMoments, CMR24_MOMENTS_KEY))
+        ? ownGet(draft.customMoments, CMR24_MOMENTS_KEY)
+        : [];
+      const idx = list.findIndex(m => m && m.id === targetId);
+      if (idx === -1) return null;
+      const [item] = list.splice(idx, 1);
+      draft.customMoments[CMR24_MOMENTS_KEY] = list;
+      return item;
+    });
+    if (!removed) return res.status(404).json({ ok: false, error: '动态不存在。' });
+    if (Array.isArray(removed.images)) {
+      await Promise.all(
+        removed.images.map(src => {
+          const base = path.basename(String(src || ''));
+          return /^[\w-]+\.(?:jpg|jpeg|png|webp|gif)$/i.test(base)
+            ? deletePublicUpload(CMR24_MEDIA_FOLDER, base)
+            : Promise.resolve();
+        })
+      );
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 app.use(express.json({ limit: '4mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
@@ -1028,7 +1413,7 @@ app.use(express.static(PUBLIC_DIR, {
   dotfiles: 'allow',
   setHeaders(res, filePath) {
     const rel = path.relative(PUBLIC_DIR, filePath).replace(/\\/g, '/');
-    if (rel.startsWith('assets/') || /^bgm[^/]*\.mp3$/i.test(rel)) {
+    if (rel.startsWith('assets/') || rel.startsWith('custom/cmr24/assets/') || /^bgm[^/]*\.mp3$/i.test(rel)) {
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       res.setHeader('Netlify-CDN-Cache-Control', 'public, max-age=31536000, immutable, durable');
     } else if (/\.(?:css|js|json)$/i.test(rel)) {
@@ -1230,6 +1615,11 @@ app.get('/payment/alipay/return', (_req, res) => {
 app.get('/p/:slug', (req, res) => {
   const slug = sanitizeSlug(req.params.slug);
   const db = getDb();
+  if (isCmr24Slug(db, slug)) {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Netlify-CDN-Cache-Control', 'no-store');
+    return sendPublicPage(res, 'custom/cmr24/index.html');
+  }
   const site = slug ? ownGet(db.sites, slug) : null;
   if (!slug || !site) {
     const isRetired = Boolean(slug && ownGet(db.retiredSlugs, slug));
@@ -3185,6 +3575,14 @@ app.post('/api/studio/publish', requireEntitlement, async (req, res) => {
     }
     if (RESERVED_SLUGS.has(desiredSlug)) {
       return res.status(400).json({ error: `「${desiredSlug}」为系统保留路径，请换一个专属名字试试。` });
+    }
+    const cmrEnt = findCmr24Entitlement(db);
+    const isCmr24Owner = Boolean(
+      (cmrEnt && cmrEnt.accessToken === ent.accessToken)
+      || String(ent.redeemCode || ent.recoveryCode || '').toUpperCase() === CMR24_REDEEM_CODE
+    );
+    if (desiredSlug === CMR24_DEFAULT_SLUG && !isCmr24Owner) {
+      return res.status(409).json({ error: `网址后缀「${desiredSlug}」已被使用或已停用，请换一个专属名字试试。` });
     }
     if (ownGet(db.sites, desiredSlug) || ownGet(db.retiredSlugs, desiredSlug)) {
       return res.status(409).json({ error: `网址后缀「${desiredSlug}」已被使用或已停用，请换一个专属名字试试。` });

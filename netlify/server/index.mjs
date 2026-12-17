@@ -24,5 +24,5 @@ serverMod.app.listen(port);
 
 export const config = {
   path: '/*',
-  includedFiles: ['../../dist/*.html', '../../data/qr/wechat-qr.jpg']
+  includedFiles: ['../../dist/*.html', '../../dist/custom/cmr24/*.html', '../../data/qr/wechat-qr.jpg']
 };
