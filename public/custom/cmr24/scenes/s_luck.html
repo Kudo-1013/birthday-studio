@@ -166,7 +166,7 @@ function measure(){
   var h = Math.min(w * 9 / 16, maxH); w = h * 16 / 9;
   stage.style.width = w + "px"; stage.style.height = h + "px";
   stage.style.setProperty("--tile", Math.round(h * .5) + "px");
-  L = {W:w, H:h};
+  L = {W:w, H:h, pw:stage.parentNode.clientWidth, ph:stage.parentNode.clientHeight};
 }
 function hintEl(t){ var h = el("p", "hint", stage); h.style.bottom = (L.H * .025) + "px"; h.style.fontSize = Math.max(14, L.H * .042) + "px"; h.textContent = t || ""; return h; }
 function hint(t){ S.hint.textContent = t; S.hint.style.opacity = t ? "1" : "0"; }
@@ -277,7 +277,7 @@ function buildCoupon(){
   S.outlet = [X(C.outlet[0]), Y(C.outlet[1])];
   S.mach = [base, S.stick, S.knob].concat(S.reels.map(function(r){ return r.el; })); S.gifts = [];
   S.got = 0; S.phase = "pull";
-  S.hint = hintEl("按住红色拉杆往下拉"); S.hint.style.left = (L.W * .55) + "px"; S.hint.style.right = "0"; S.hint.style.textAlign = "left";
+  S.hint = hintEl("按住红色拉杆往下拉"); S.hint.style.left = (L.W * .55) + "px"; S.hint.style.right = "0"; S.hint.style.textAlign = "left"; S.hint.style.bottom = "auto"; S.hint.style.top = (L.H * .08) + "px";
 }
 function pull(){
   S.phase = "spin"; S.busy = true; hint(""); noise(.15, 500, .7, .3, "lowpass");
@@ -362,9 +362,9 @@ function bonus(){
 function popLayout(){
   if (S.cl) return S.cl;
   var F = L.H * .038, pr = couponEl(COUPONS[0], 0); pr.style.fontSize = F + "px"; var w = pr.offsetWidth, h = pr.offsetHeight; pr.remove();
-  var gap = L.H * .03, x0 = L.W * .56, lim = L.H * .66;
+  var gap = L.H * .026, x0 = L.W * .56, lim = L.H * .58;
   if (3 * h + 2 * gap > lim) { var sc = (lim - 2 * gap) / (3 * h); F *= sc; w *= sc; h *= sc; }
-  S.cl = {F:F, w:w, h:h, gap:gap, x0:x0, ty:L.H * .1, total:w}; S.cs = []; return S.cl;
+  S.cl = {F:F, w:w, h:h, gap:gap, x0:x0, ty:L.H * .08, total:w}; S.cs = []; return S.cl;
 }
 function popOne(){
   var i = S.got || 0, c = popLayout(), src = S.outlet; S.phase = "busy"; S.busy = true; hint("");
@@ -572,7 +572,7 @@ function setLever(p){
 /* ---------- 手势 ---------- */
 function pt(ev){ var r = stage.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
 stage.addEventListener("pointerdown", function(ev){
-  ac(); if (!S || S.busy) return; stage.setPointerCapture(ev.pointerId);
+  ac(); if (!S || S.busy) return; try { stage.setPointerCapture(ev.pointerId); } catch(e) {}
   var p = pt(ev); S.down = {x:p[0], y:p[1], moved:0};
   if (S.phase === "fin") { finale(); S.down = null; return; }
   if (S.phase === "open") { openGift(); S.down = null; return; }
@@ -619,7 +619,10 @@ function reset(){
   stage.innerHTML = ""; stage.style.background = ""; measure(); S = {timers:[]};
   if (cur === "ticket") buildTicket(); else buildCoupon();
 }
-window.addEventListener("resize", function(){ clearTimeout(window.__rz); window.__rz = setTimeout(reset, 150); });
+window.addEventListener("resize", function(){
+  if (L.pw && Math.abs(stage.parentNode.clientWidth - L.pw) < 16 && Math.abs(stage.parentNode.clientHeight - (L.ph || 0)) < 16) return;
+  clearTimeout(window.__rz); window.__rz = setTimeout(reset, 150);
+});
 document.getElementById("again").addEventListener("click", reset);
 tabs(); reset();
 

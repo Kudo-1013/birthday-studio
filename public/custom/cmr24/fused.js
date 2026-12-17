@@ -736,9 +736,17 @@
     }
   });
 
+  let cardSite = rawSiteConfig.cardSite && typeof rawSiteConfig.cardSite === 'object'
+    ? { ...rawSiteConfig.cardSite, protected: false }
+    : {};
+
   $('#download-button').addEventListener('click', () => {
     if (window.BirthdayCard && typeof window.BirthdayCard.open === 'function') {
-      window.BirthdayCard.open('party', config, {}, guest);
+      const cardConfig = {
+        ...config,
+        access: { ...(config.access || {}), passcodeEnabled: false }
+      };
+      window.BirthdayCard.open('party', cardConfig, cardSite, guest);
     }
   });
 
@@ -997,51 +1005,147 @@
       });
     });
 
-    document.querySelectorAll('[data-fullscreen]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const key = btn.dataset.fullscreen;
-        const card = document.querySelector(`.interactive-chapter[data-scene="${key}"] .stage-card`);
-        if (!card) return;
-        const isNativeFs = document.fullscreenElement === card;
-        if (isNativeFs) {
-          document.exitFullscreen?.().catch(() => {});
-          return;
-        }
-        if (card.classList.contains('is-expanded')) {
-          card.classList.remove('is-expanded');
-          btn.textContent = '全屏体验 ⛶';
-          return;
-        }
-        if (card.requestFullscreen) {
-          try {
-            await card.requestFullscreen();
-            btn.textContent = '退出全屏 ✕';
-            return;
-          } catch {
-            // fallback to CSS overlay below
-          }
-        }
-        card.classList.add('is-expanded');
-        btn.textContent = '退出全屏 ✕';
-      });
-    });
+    let activeFsCard = null;
+    let activeFsSection = null;
+    let activeFsScrollY = 0;
+    let enteringFs = false;
 
-    document.addEventListener('fullscreenchange', () => {
+    function isPortraitMobile() {
+      return (
+        window.innerHeight > window.innerWidth &&
+        (window.innerWidth <= 900 || matchMedia('(pointer: coarse)').matches)
+      );
+    }
+
+    function syncFsButtons() {
       document.querySelectorAll('[data-fullscreen]').forEach(btn => {
         const key = btn.dataset.fullscreen;
         const card = document.querySelector(`.interactive-chapter[data-scene="${key}"] .stage-card`);
         const active = document.fullscreenElement === card || card?.classList.contains('is-expanded');
         btn.textContent = active ? '退出全屏 ✕' : '全屏体验 ⛶';
       });
+    }
+
+    function restoreScrollAfterFs(section, savedY) {
+      const apply = () => {
+        let targetY = Number.isFinite(savedY) ? savedY : 0;
+        if (section && targetY <= 0) {
+          const rect = section.getBoundingClientRect();
+          targetY = Math.max(0, Math.round(window.scrollY + rect.top - 16));
+        }
+        window.scrollTo({ top: targetY, behavior: 'instant' });
+        if (section) {
+          const rect = section.getBoundingClientRect();
+          if (Math.abs(rect.top) > window.innerHeight * 0.9) {
+            const alignedY = Math.max(0, Math.round(window.scrollY + rect.top - 24));
+            window.scrollTo({ top: alignedY, behavior: 'instant' });
+          }
+        }
+      };
+      apply();
+      requestAnimationFrame(apply);
+      setTimeout(apply, 80);
+      setTimeout(apply, 220);
+      setTimeout(apply, 420);
+    }
+
+    async function exitCardFullscreen() {
+      const card = activeFsCard;
+      const section = activeFsSection;
+      const savedY = activeFsScrollY;
+      activeFsCard = null;
+      activeFsSection = null;
+
+      if (card) {
+        card.classList.remove('is-expanded', 'is-rotated');
+        card.querySelectorAll('.stage-tool-btn').forEach(b => b.blur());
+      }
+      document.documentElement.classList.remove('has-fs-stage');
+      try {
+        screen.orientation?.unlock?.();
+      } catch {
+        // ignore
+      }
+      if (document.fullscreenElement) {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          // ignore
+        }
+      }
+      syncFsButtons();
+      restoreScrollAfterFs(section, savedY);
+    }
+
+    document.querySelectorAll('[data-fullscreen]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const key = btn.dataset.fullscreen;
+        const section = document.querySelector(`.interactive-chapter[data-scene="${key}"]`);
+        const card = section?.querySelector('.stage-card');
+        if (!card) return;
+
+        if (document.fullscreenElement === card || card.classList.contains('is-expanded')) {
+          await exitCardFullscreen();
+          return;
+        }
+
+        activeFsCard = card;
+        activeFsSection = section;
+        activeFsScrollY = window.scrollY;
+        const wantLandscape = isPortraitMobile();
+
+        if (!wantLandscape && card.requestFullscreen) {
+          enteringFs = true;
+          try {
+            await Promise.race([
+              card.requestFullscreen(),
+              new Promise(resolve => setTimeout(resolve, 250))
+            ]);
+            if (document.fullscreenElement === card) {
+              enteringFs = false;
+              syncFsButtons();
+              return;
+            }
+          } catch {
+            // fallback to CSS overlay below
+          } finally {
+            enteringFs = false;
+          }
+        }
+
+        document.documentElement.classList.add('has-fs-stage');
+        card.classList.add('is-expanded');
+        card.classList.toggle('is-rotated', wantLandscape || isPortraitMobile());
+        syncFsButtons();
+      });
+    });
+
+    function syncExpandedRotation() {
+      if (!activeFsCard || !activeFsCard.classList.contains('is-expanded')) return;
+      activeFsCard.classList.toggle('is-rotated', isPortraitMobile());
+    }
+    window.addEventListener('resize', syncExpandedRotation);
+    window.addEventListener('orientationchange', () => setTimeout(syncExpandedRotation, 80));
+
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && !enteringFs && activeFsCard && !activeFsCard.classList.contains('is-expanded')) {
+        const section = activeFsSection;
+        const savedY = activeFsScrollY;
+        activeFsCard = null;
+        activeFsSection = null;
+        try {
+          screen.orientation?.unlock?.();
+        } catch {
+          // ignore
+        }
+        restoreScrollAfterFs(section, savedY);
+      }
+      syncFsButtons();
     });
 
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') {
-        document.querySelectorAll('.stage-card.is-expanded').forEach(card => {
-          card.classList.remove('is-expanded');
-          const btn = card.querySelector('[data-fullscreen]');
-          if (btn) btn.textContent = '全屏体验 ⛶';
-        });
+      if (e.key === 'Escape' && activeFsCard?.classList.contains('is-expanded')) {
+        exitCardFullscreen();
       }
     });
   }
@@ -1874,6 +1978,14 @@
       }
       if (data && typeof data.hasPasscode === 'boolean') {
         serverHasPasscode = data.hasPasscode;
+      }
+      if (data && data.publishedUrl) {
+        cardSite = {
+          ...cardSite,
+          publishedUrl: data.publishedUrl,
+          qrDataUrl: data.qrDataUrl || cardSite.qrDataUrl || '',
+          protected: false
+        };
       }
       if (data && data.overrides && typeof data.overrides === 'object') {
         const ov = data.overrides;

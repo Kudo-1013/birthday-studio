@@ -1061,15 +1061,25 @@ function setCmr24NoStore(res) {
   res.setHeader('Netlify-CDN-Cache-Control', 'no-store');
 }
 
-app.get('/api/custom/cmr24/config', (req, res) => {
+app.get('/api/custom/cmr24/config', async (req, res) => {
   setCmr24NoStore(res);
   const db = getDb();
   const { ent, rawConfig, postBaseline } = resolveCmr24LiveSource(db);
+  const boundSlug = ent && ent.slug ? ent.slug : CMR24_DEFAULT_SLUG;
+  const publishedUrl = `${getOrigin(req)}/p/${boundSlug}`;
+  const qrDataUrl = await QRCode.toDataURL(publishedUrl, {
+    width: 280,
+    margin: 1,
+    color: { dark: '#3e3545', light: '#ffffff' }
+  }).catch(() => '');
+
   if (!postBaseline || !rawConfig) {
     return res.json({
       ok: true,
       serverNow: new Date().toISOString(),
-      boundSlug: ent && ent.slug ? ent.slug : CMR24_DEFAULT_SLUG,
+      boundSlug,
+      publishedUrl,
+      qrDataUrl,
       hasPasscode: true,
       overrides: null
     });
@@ -1078,7 +1088,9 @@ app.get('/api/custom/cmr24/config', (req, res) => {
   return res.json({
     ok: true,
     serverNow: new Date().toISOString(),
-    boundSlug: ent && ent.slug ? ent.slug : CMR24_DEFAULT_SLUG,
+    boundSlug,
+    publishedUrl,
+    qrDataUrl,
     hasPasscode: built.hasPasscode,
     overrides: built.overrides
   });

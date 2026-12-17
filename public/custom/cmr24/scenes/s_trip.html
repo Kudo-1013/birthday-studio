@@ -258,7 +258,7 @@ function measure(){
   var w = stage.parentNode.clientWidth, maxH = Math.max(240, window.innerHeight - 160);
   var h = Math.min(w * 9 / 16, maxH); w = h * 16 / 9;
   stage.style.width = w + "px"; stage.style.height = h + "px";
-  L = {W:w, H:h};
+  L = {W:w, H:h, pw:stage.parentNode.clientWidth, ph:stage.parentNode.clientHeight};
 }
 
 /* ================= 世界地图 ================= */
@@ -482,8 +482,8 @@ function tearOff(){
   S.phase = "busy"; hint(""); tear();
   var p = S.bp, cur0 = p.stub.style.transform || "none";
   p.stub.style.transformOrigin = p.seam + "px 0px";
-  /* 票根落到右下角，留着当纪念 */
-  var kw = L.W * .16, scale = kw / (p.bw - p.seam), tx = L.W * .97 - kw - (p.bx + p.seam), ty = L.H * .96 - p.bh * scale - p.by;
+  /* 票根落到左下角，避开右下角平台悬浮徽标 */
+  var kw = L.W * .16, scale = kw / (p.bw - p.seam), tx = L.W * .04 - (p.bx + p.seam), ty = L.H * .88 - p.bh * scale - p.by;
   var a = p.stub.animate([{transform:cur0}, {transform:"translate(" + p.bw * .03 + "px," + p.bh * .22 + "px) rotate(10deg)", offset:.3}, {transform:"translate(" + tx + "px," + ty + "px) scale(" + scale + ") rotate(-6deg)"}], {duration:1100, easing:"cubic-bezier(.4,0,.2,1)", fill:"forwards"});
   later(function(){ p.main.animate([{transform:"none", opacity:1}, {transform:"translateY(-14%)", opacity:0}], {duration:600, easing:"ease-in", fill:"forwards"}); S.veil.classList.remove("on"); }, 500);
   later(function(){ p.el.style.zIndex = 63; calmEnd(); }, 1300);
@@ -597,7 +597,7 @@ function down(ev){
   if (ph === "stamp") { if (cur === "passport" && !S.bp) stampPassport(); else stampTicket(); return; }
   if (ph === "tear") { S.tearY = ev.clientY; S.tearing = true; return; }
 }
-stage.addEventListener("pointerdown", function(ev){ ac(); stage.setPointerCapture(ev.pointerId); down(ev); });
+stage.addEventListener("pointerdown", function(ev){ ac(); try { stage.setPointerCapture(ev.pointerId); } catch(e) {} down(ev); });
 stage.addEventListener("pointermove", function(ev){ if (S && S.tearing && S.phase === "tear") { var dy = ev.clientY - S.tearY; tearDrag(dy); if (dy > L.H * .12) { S.tearing = false; tearOff(); } } });
 stage.addEventListener("pointerup", function(){ if (S && S.tearing && S.phase === "tear") { S.tearing = false; tearOff(); } });
 stage.addEventListener("keydown", function(ev){ if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ac(); down(ev); if (S.tearing) { S.tearing = false; tearOff(); } } });
@@ -629,7 +629,10 @@ function reset(){
   stage.innerHTML = ""; measure();
   S = {timers:[]}; buildMap();
 }
-window.addEventListener("resize", function(){ clearTimeout(window.__rz); window.__rz = setTimeout(reset, 150); });
+window.addEventListener("resize", function(){
+  if (L.pw && Math.abs(stage.parentNode.clientWidth - L.pw) < 16 && Math.abs(stage.parentNode.clientHeight - (L.ph || 0)) < 16) return;
+  clearTimeout(window.__rz); window.__rz = setTimeout(reset, 150);
+});
 document.getElementById("again").addEventListener("click", reset);
 document.getElementById("skip").addEventListener("click", skipToEnd);
 tabs(); reset();
